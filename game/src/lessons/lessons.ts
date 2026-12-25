@@ -1,7 +1,7 @@
 // The Rust trail: each lesson gives a brief, starter code, goals that are
 // checked against the real run, a hint, and a reference solution.
 import type { RunResult } from "../interpreter";
-import type { Scenario } from "../farm/world";
+import type { GroundKind, Scenario } from "../farm/world";
 
 export interface Goal {
   text: string;
@@ -26,11 +26,14 @@ const usesUserFn = (src: string) => /fn\s+(?!main\b)[a-z_]\w*\s*\(/.test(src);
 
 // Small field: 4 wide, 4 tall, all grassland, drone at the top-left corner.
 const FIELD = { width: 4, height: 4 };
+const soilRow = (n: number): GroundKind[] => Array.from({ length: n }, () => "Soil" as const);
+const planted = (cells: [number, number][]) =>
+  cells.map(([x, y]) => ({ x, y, kind: "Carrot" as const, plantedAt: 0 }));
 
 export const LESSONS: Lesson[] = [
   {
     id: "hello",
-    chapter: "1 · First steps",
+    chapter: "Level 1 · First steps",
     title: "Hello, Farm!",
     concept: "println! prints text from your program",
     brief: "Make the drone introduce itself. Print exactly: Hello, farm!",
@@ -44,7 +47,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "first-move",
-    chapter: "1 · First steps",
+    chapter: "Level 1 · First steps",
     title: "First Move",
     concept: "Calling a function with an enum argument",
     brief: "Fly the drone one tile east. Direction::East is an enum value; move_dir takes it.",
@@ -59,7 +62,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "variables",
-    chapter: "1 · First steps",
+    chapter: "Level 1 · First steps",
     title: "Counting Steps",
     concept: "let, let mut and reassignment",
     brief: "Keep a counter in a variable. Create `let mut steps = 0;`, add 1 for each of 3 moves East, then print the count.",
@@ -74,7 +77,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "for-walk",
-    chapter: "2 · Loops & decisions",
+    chapter: "Level 2 · Loops & decisions",
     title: "Walk the Row",
     concept: "for loops over a range",
     brief: "Use a for loop to walk the drone three tiles East instead of writing three move_dir lines. Use 0..3.",
@@ -89,7 +92,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "if-ground",
-    chapter: "2 · Loops & decisions",
+    chapter: "Level 2 · Loops & decisions",
     title: "Till Only Grass",
     concept: "if with a comparison and an enum",
     brief:
@@ -107,8 +110,54 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "else-branch",
+    chapter: "Level 2 · Loops & decisions",
+    title: "Till or Plant",
+    concept: "if / else picks one of two paths",
+    brief: "The four tiles alternate between Soil and Grassland. Walk East over all four. On Soil, plant a Carrot. On Grassland, till it first.",
+    starter: `fn main() {\n    for _ in 0..4 {\n        // if the tile is Soil: plant a carrot, else: till it\n        move_dir(Direction::East);\n    }\n}\n`,
+    hint: "Put an if / else before the move: if get_ground_type() == GroundType::Soil { ... } else { ... }",
+    solution: `fn main() {\n    for _ in 0..4 {\n        if get_ground_type() == GroundType::Soil {\n            plant(Entity::Carrot);\n        } else {\n            till();\n        }\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: { ...FIELD, ground: [["Soil", "Grassland", "Soil", "Grassland"]] },
+    goals: [
+      { text: "Plants 2 carrots on Soil", check: (r) => ok(r) && r.farm.stats.plants === 2 },
+      { text: "Tills 2 Grassland tiles", check: (r) => ok(r) && r.farm.stats.tills === 2 },
+      { text: "Uses else", check: (_r, s) => /\belse\b/.test(s) },
+    ],
+  },
+  {
+    id: "while-walk",
+    chapter: "Level 2 · Loops & decisions",
+    title: "Walk to the Fence",
+    concept: "while repeats as long as a condition is true",
+    brief: "Keep moving East until the drone reaches x = 3. Use a while loop that checks get_pos_x() instead of counting moves.",
+    starter: `fn main() {\n    // while the drone is left of x = 3, move East\n}\n`,
+    hint: "while get_pos_x() < 3 { move_dir(Direction::East); }",
+    solution: `fn main() {\n    while get_pos_x() < 3 {\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "Drone ends at x = 3", check: (r) => ok(r) && r.farm.x === 3 },
+      { text: "Uses a while loop", check: (_r, s) => /\bwhile\b/.test(s) },
+    ],
+  },
+  {
+    id: "break-out",
+    chapter: "Level 2 · Loops & decisions",
+    title: "Stop When Ripe",
+    concept: "loop runs until break leaves it",
+    brief: "A carrot is already planted on this tile and needs time to ripen. Start a loop that waits, and break out as soon as can_harvest() is true. Then harvest.",
+    starter: `fn main() {\n    // loop: wait, but break when the carrot is ready\n    // then harvest it\n}\n`,
+    hint: "Inside loop: if can_harvest() { break; } followed by wait();. Call harvest(); after the loop.",
+    solution: `fn main() {\n    loop {\n        if can_harvest() {\n            break;\n        }\n        wait();\n    }\n    harvest();\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(1)], crops: planted([[0, 0]]) },
+    goals: [
+      { text: "Harvest the carrot", check: (r) => ok(r) && r.farm.harvested === 1 },
+      { text: "Uses loop and break", check: (_r, s) => /\bloop\b/.test(s) && /\bbreak\b/.test(s) },
+    ],
+  },
+  {
     id: "functions",
-    chapter: "3 · Functions",
+    chapter: "Level 3 · Functions",
     title: "Your Own Function",
     concept: "fn defines a reusable block of code",
     brief:
@@ -124,7 +173,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "return-values",
-    chapter: "3 · Functions",
+    chapter: "Level 3 · Functions",
     title: "Functions Give Back",
     concept: "Parameters, types (i32) and return values",
     brief:
@@ -139,8 +188,23 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "is-ripe",
+    chapter: "Level 3 · Functions",
+    title: "Is It Ripe?",
+    concept: "A function can return a bool",
+    brief: "Write fn ripe() -> bool that returns whether the carrot can be harvested. Then wait while !ripe() and harvest.",
+    starter: `fn ripe() -> bool {\n    // return true when the crop can be harvested\n}\n\nfn main() {\n    // wait until ripe() is true, then harvest\n}\n`,
+    hint: "The last expression of a function is its return value: fn ripe() -> bool { can_harvest() }",
+    solution: `fn ripe() -> bool {\n    can_harvest()\n}\n\nfn main() {\n    while !ripe() {\n        wait();\n    }\n    harvest();\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(1)], crops: planted([[0, 0]]) },
+    goals: [
+      { text: "Harvest the carrot", check: (r) => ok(r) && r.farm.harvested === 1 },
+      { text: "Defines fn ripe() -> bool", check: (_r, s) => /fn\s+ripe\s*\(\s*\)\s*->\s*bool/.test(s) },
+    ],
+  },
+  {
     id: "plant-one",
-    chapter: "4 · Growing crops",
+    chapter: "Level 4 · Growing crops",
     title: "First Crop",
     concept: "Enum variants as arguments: plant(Entity::Carrot)",
     brief:
@@ -155,7 +219,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "patience",
-    chapter: "4 · Growing crops",
+    chapter: "Level 4 · Growing crops",
     title: "Be Patient",
     concept: "while loops and bool conditions",
     brief:
@@ -170,7 +234,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "plant-row",
-    chapter: "4 · Growing crops",
+    chapter: "Level 4 · Growing crops",
     title: "A Row of Carrots",
     concept: "Combining loops, function calls and state",
     brief:
@@ -185,7 +249,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "harvest-field",
-    chapter: "4 · Growing crops",
+    chapter: "Level 4 · Growing crops",
     title: "Harvest the Field",
     concept: "Using sensors inside a loop",
     brief:
@@ -203,8 +267,61 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "two-rows",
+    chapter: "Level 4 · Growing crops",
+    title: "Two Rows",
+    concept: "Nested loops visit every tile of a field",
+    brief: "Two rows of carrots are already planted. Harvest all eight. Work along each row moving East, then move South to the next row.",
+    starter: `fn main() {\n    // two rows of four: harvest each carrot, move East, then South\n}\n`,
+    hint: "A for loop inside a for loop: the outer one runs 2 times (rows), the inner one 4 times (columns).",
+    solution: `fn main() {\n    for _row in 0..2 {\n        for _col in 0..4 {\n            while !can_harvest() {\n                wait();\n            }\n            harvest();\n            move_dir(Direction::East);\n        }\n        move_dir(Direction::South);\n    }\n}\n`,
+    scenario: {
+      width: 4,
+      height: 2,
+      ground: [soilRow(4), soilRow(4)],
+      crops: planted([[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1]]),
+    },
+    goals: [
+      { text: "Harvest all eight carrots", check: (r) => ok(r) && r.farm.harvested === 8 },
+      { text: "Uses nested loops", check: (_r, s) => (s.match(/\bfor\b/g) ?? []).length >= 2 },
+    ],
+  },
+  {
+    id: "report-back",
+    chapter: "Level 4 · Growing crops",
+    title: "Report Back",
+    concept: "println! can print values from sensors",
+    brief: "Harvest the four ripe carrots in this row, moving East after each one. Then print the total with get_harvested(), like: Harvested: 4",
+    starter: `fn main() {\n    // harvest the four carrots, then print the total\n}\n`,
+    hint: 'println!("Harvested: {}", get_harvested()); prints the number where {} is.',
+    solution: `fn main() {\n    for _ in 0..4 {\n        while !can_harvest() {\n            wait();\n        }\n        harvest();\n        move_dir(Direction::East);\n    }\n    println!("Harvested: {}", get_harvested());\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)], crops: planted([[0, 0], [1, 0], [2, 0], [3, 0]]) },
+    goals: [
+      { text: "Harvest all four carrots", check: (r) => ok(r) && r.farm.harvested === 4 },
+      { text: 'Print "Harvested: 4"', check: (r) => r.output.includes("Harvested: 4") },
+    ],
+  },
+  {
+    id: "checkerboard",
+    chapter: "Level 5 · Patterns",
+    title: "Checkerboard",
+    concept: "The % operator with nested loops",
+    brief: "Plant a carrot on every tile where x + y is even, like a checkerboard. The whole field is Soil. Use (x + y) % 2 == 0 as the condition.",
+    starter: `fn main() {\n    for y in 0..4 {\n        for x in 0..4 {\n            // plant a carrot when (x + y) % 2 == 0\n            move_dir(Direction::East);\n        }\n        move_dir(Direction::South);\n    }\n}\n`,
+    hint: "Wrap plant(Entity::Carrot); in if (x + y) % 2 == 0 { ... }. Keep move_dir outside the if.",
+    solution: `fn main() {\n    for y in 0..4 {\n        for x in 0..4 {\n            if (x + y) % 2 == 0 {\n                plant(Entity::Carrot);\n            }\n            move_dir(Direction::East);\n        }\n        move_dir(Direction::South);\n    }\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4), soilRow(4), soilRow(4), soilRow(4)] },
+    goals: [
+      { text: "Eight carrots planted", check: (r) => ok(r) && r.farm.stats.plants === 8 },
+      {
+        text: "Carrots only where x + y is even",
+        check: (r) => ok(r) && r.farm.crops.every((row, y) => row.every((c, x) => (c !== null) === ((x + y) % 2 === 0))),
+      },
+    ],
+  },
+  {
     id: "capstone",
-    chapter: "4 · Growing crops",
+    chapter: "Level 5 · Patterns",
     title: "Capstone: Full Field",
     concept: "Functions, loops and sensors working together",
     brief:

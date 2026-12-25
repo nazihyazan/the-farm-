@@ -9,13 +9,16 @@ farm on the right reacts instantly to what your code does.
 - **Goals.** Each lesson checks what your program actually did; a lesson completes when all goals pass.
 - **Offline.** No server, no account, no network needed.
 
-## Feel
+## Look and feel
 
-- **Workbench layout:** code on the left, the farm on the right, the drone's current line highlighted in the editor.
-- **Drone on a canvas:** it glides between tiles, flips a crop when it harvests, and shows a speech bubble for mistakes ("Not ripe. Staring won't help.").
-- **Live preview** runs your code while you type. Switch it off and press **Run** instead.
-- **Locked features:** `loop`/`for`/`while`, `if` and `fn` unlock as you finish lessons (see `FEATURE_UNLOCK_LESSON` in `src/lessons/lessons.ts`). Using a locked feature gives a compile error that says what to finish.
-- **Hats** are earned by play and worn by the drone: harvest your first crop (Top Hat), your first carrot (Chef Hat), finish six lessons (Straw Hat).
+- **Just the farm and the code.** A floating 3D farm board on the right and a code box on the left. Everything else lives in the dock at the bottom.
+- **Dock menu.** Lessons (grouped into 5 levels), Hint, Solution, Goals (mission, output, stats), Replay, Hats and Settings. Each button makes its panel spread out of the dock; Hint floats up first.
+- **Real motion.** The drone glides between tiles, hops, tilts and spins its rotors. Moves kick up dust, harvests throw sparks and a `+1`, and the harvested crop flips away.
+- **Sound.** Button clicks, drone steps, tilling, planting, harvesting, errors and lesson wins. Made with the Web Audio API, so there are no sound files; turn them off in Settings.
+- **Code feedback.** Lines with errors turn red, the drone's current line is highlighted, the box glows green when the code compiles and flashes when the lesson is complete. Ctrl+Enter runs the code.
+- **Live preview** runs your code while you type (switch it off in the code box or Settings).
+- **Locked features:** `loop`/`for`/`while`, `if` and `fn` unlock as you finish lessons. Using a locked feature shows a speech bubble that says which lesson unlocks it.
+- **Hats** are earned by play: Top Hat (first harvest), Chef Hat (first carrot), Straw Hat (six lessons).
 
 ## What runs the code
 

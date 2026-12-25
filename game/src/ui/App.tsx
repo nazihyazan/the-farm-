@@ -1,16 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { run, type RunResult, type Diagnostic } from "../interpreter";
 import type { Feature, Locks } from "../interpreter/features";
 import { LESSONS, FEATURE_UNLOCK_LESSON, type Lesson } from "../lessons/lessons";
 import { HATS, funnyFor, type HatId } from "../farm/messages";
+import type { Frame } from "../farm/world";
 import { Editor } from "./Editor";
 import { FarmCanvas } from "./FarmCanvas";
+import { sfx, isMuted, setMuted } from "./sound";
 
 const CODE_KEY = "rustfarm-code-v1";
 const DONE_KEY = "rustfarm-done-v1";
 const HATS_KEY = "rustfarm-hats-v1";
 const SPEEDS = [0.5, 1, 2, 4];
 const FEATURE_NAMES: Record<Feature, string> = { loops: "loops", conditions: "if", functions: "functions" };
+
+type PanelId = "lessons" | "hint" | "solution" | "goals" | "replay" | "hats" | "settings";
+
+const DOCK: { id: PanelId; icon: string; label: string }[] = [
+  { id: "lessons", icon: "📜", label: "Lessons" },
+  { id: "hint", icon: "💡", label: "Hint" },
+  { id: "solution", icon: "📖", label: "Solution" },
+  { id: "goals", icon: "🎯", label: "Goals" },
+  { id: "replay", icon: "▶", label: "Replay" },
+  { id: "hats", icon: "🎩", label: "Hats" },
+  { id: "settings", icon: "⚙", label: "Settings" },
+];
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -30,13 +45,14 @@ export function App() {
   const lesson = LESSONS[index];
   const [codes, setCodes] = useState<Record<string, string>>(() => load(CODE_KEY, {}));
   const [earned, setEarned] = useState<HatId[]>(() => load(HATS_KEY, []));
-  const [showHint, setShowHint] = useState(false);
-  const [showSolution, setShowSolution] = useState(false);
   const [live, setLive] = useState(true);
   const [result, setResult] = useState<RunResult | null>(null);
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  const [muted, setMutedState] = useState(isMuted());
+  const boardRef = useRef<HTMLDivElement>(null);
 
   const code = codes[lesson.id] ?? lesson.starter;
   const setCode = (value: string) => setCodes((c) => ({ ...c, [lesson.id]: value }));
@@ -54,23 +70,25 @@ export function App() {
     return out;
   }, [done]);
 
-  const execute = () => {
+  // `withSound` is true for a deliberate Run, so a mistake beeps once.
+  const runCode = (withSound: boolean) => {
     const r = run(code, lesson.scenario, locks);
     setResult(r);
     setFrameIndex(0);
     setPlaying(r.ok && r.frames.length > 1);
+    if (withSound && (!r.ok || r.error)) sfx.error();
   };
 
   // Run immediately when the lesson changes, so the farm always matches the code.
   useEffect(() => {
-    execute();
+    runCode(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index]);
 
   // Live preview: re-run a moment after the player stops typing.
   useEffect(() => {
     if (!live) return;
-    const t = setTimeout(execute, 350);
+    const t = setTimeout(() => runCode(false), 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, live]);
@@ -79,7 +97,7 @@ export function App() {
     localStorage.setItem(CODE_KEY, JSON.stringify(codes));
   }, [codes]);
 
-  const frames = result?.frames ?? [];
+  const frames: Frame[] = result?.frames ?? [];
   useEffect(() => {
     if (!playing) return;
     const id = setInterval(() => {
@@ -94,6 +112,37 @@ export function App() {
     return () => clearInterval(id);
   }, [playing, speed, frames.length]);
 
+  const frame = frames[frameIndex];
+
+  // Each drone step makes its own sound.
+  useEffect(() => {
+    if (!frame || frameIndex === 0) return;
+    if (frame.action.startsWith("move")) sfx.step();
+    else if (frame.action.startsWith("till")) sfx.till();
+    else if (frame.action.startsWith("plant")) sfx.plant();
+    else if (frame.action.startsWith("harvest")) sfx.harvest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameIndex, result]);
+
+  // Every button press makes a click.
+  useEffect(() => {
+    const onClick = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      if (t && t.closest && t.closest("button, select, input[type=checkbox]")) sfx.click();
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+
+  // Escape closes any open panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPanel(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const goals = useMemo(
     () => (result ? lesson.goals.map((g) => ({ text: g.text, ok: g.check(result, code) })) : []),
     [result, lesson, code],
@@ -105,6 +154,7 @@ export function App() {
       const next = [...done, lesson.id];
       setDone(next);
       localStorage.setItem(DONE_KEY, JSON.stringify(next));
+      sfx.win();
     }
   }, [complete, done, lesson.id]);
 
@@ -123,129 +173,178 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, done]);
 
-  const frame = frames[frameIndex];
-  const errorDiags: Diagnostic[] = (result?.diagnostics ?? []).filter((d) => d.level === "error");
+  const diagnostics: Diagnostic[] = result?.diagnostics ?? [];
+  const errorDiags = diagnostics.filter((d) => d.level === "error");
+  const errorLines = useMemo(() => [...new Set(errorDiags.map((d) => d.line))], [result]); // eslint-disable-line react-hooks/exhaustive-deps
   const lockDiag = errorDiags.find((d) => d.code === "LOCK");
-  const bubble = result?.error
-    ? funnyFor(result.error.message) ?? result.error.message
-    : lockDiag?.message;
+  const bubble = result?.error ? funnyFor(result.error.message) ?? result.error.message : lockDiag?.message;
+  const firstProblem = errorDiags[0];
 
   const goTo = (i: number) => {
     setIndex(i);
-    setShowHint(false);
-    setShowSolution(false);
+    setPanel(null);
   };
+
+  // The board tilts toward the mouse, like a floating table you can look at.
+  const tiltTo = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    e.currentTarget.style.setProperty("--ry", `${(x * 16).toFixed(2)}deg`);
+    e.currentTarget.style.setProperty("--rx", `${(34 - y * 14).toFixed(2)}deg`);
+  };
+  const tiltReset = (e: ReactMouseEvent<HTMLDivElement>) => {
+    e.currentTarget.style.setProperty("--ry", "0deg");
+    e.currentTarget.style.setProperty("--rx", "34deg");
+  };
+
+  const codeState = complete ? "won" : errorDiags.length ? "bad" : result?.ok ? "good" : "";
+  const level = lesson.chapter.split(" · ")[0];
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo">🚁</span>
-          <strong>Rust Farm</strong>
-        </div>
-        <div className="progress">
-          {done.length}/{LESSONS.length} lessons
-          <div className="bar"><span style={{ width: `${(done.length / LESSONS.length) * 100}%` }} /></div>
-        </div>
-        <div className="hats" aria-label="hats">
-          {(Object.keys(HATS) as HatId[]).map((h) => (
-            <span key={h} className={`hat ${earned.includes(h) ? "on" : ""}`} title={earned.includes(h) ? HATS[h].name : `Locked: ${HATS[h].how}`}>
-              {h === "top" ? "🎩" : h === "chef" ? "👨‍🍳" : "👒"}
+      <div className="chip">
+        {level} · {lesson.title} <span className="count">{index + 1}/{LESSONS.length}</span>
+      </div>
+
+      <div className="stage">
+        <section className={`code-card ${codeState}`}>
+          <div className="code-head">
+            <span className="file">main.rs</span>
+            <span className={`verdict ${errorDiags.length ? "bad" : result?.ok ? "good" : ""}`}>
+              {errorDiags.length ? `${errorDiags.length} problem${errorDiags.length > 1 ? "s" : ""}` : result?.ok ? "compiles ✓" : ""}
             </span>
-          ))}
+            <label className="switch" title="Run while you type">
+              <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
+              <span>Live</span>
+            </label>
+            <button className="run" onClick={() => runCode(true)}>▶ Run</button>
+          </div>
+          <Editor value={code} onChange={setCode} activeLine={frame?.line ?? 0} errorLines={errorLines} onRun={() => runCode(true)} />
+          <div className="code-foot">
+            {result?.error
+              ? `panic: ${result.error.message} (line ${result.error.line})`
+              : firstProblem
+                ? `${firstProblem.code === "LOCK" ? "locked" : "error"}: ${firstProblem.message} (line ${firstProblem.line})`
+                : complete
+                  ? "Lesson complete! Pick the next one from Lessons."
+                  : "Ctrl+Enter to run"}
+          </div>
+        </section>
+
+        <div className="board-stage" onMouseMove={tiltTo} onMouseLeave={tiltReset}>
+          <div className="board-float">
+            <div className="board" ref={boardRef}>
+              <FarmCanvas
+                width={lesson.scenario.width}
+                height={lesson.scenario.height}
+                frames={frames}
+                frameIndex={frameIndex}
+                frameMs={320 / speed}
+                bubble={bubble}
+                hats={earned}
+              />
+            </div>
+          </div>
+          {complete && (
+            <div className="complete-badge">
+              <span>⭐ Lesson complete!</span>
+              {index < LESSONS.length - 1 && <button onClick={() => goTo(index + 1)}>Next lesson →</button>}
+            </div>
+          )}
         </div>
-      </header>
+      </div>
 
-      <div className="body">
-        <aside className="sidebar">
-          {groupByChapter(LESSONS).map(([chapter, items]) => (
-            <div key={chapter}>
-              <div className="chapter">{chapter}</div>
-              {items.map((l) => {
-                const i = LESSONS.indexOf(l);
-                return (
-                  <button key={l.id} className={`lesson-link ${i === index ? "active" : ""}`} onClick={() => goTo(i)}>
-                    <span className={`dot ${done.includes(l.id) ? "on" : ""}`} />
-                    {i + 1}. {l.title}
-                  </button>
-                );
-              })}
+      <nav className="dock" aria-label="Menu">
+        {DOCK.map((d) => (
+          <button
+            key={d.id}
+            className={`dock-btn ${panel === d.id ? "active" : ""}`}
+            onClick={() => setPanel(panel === d.id ? null : d.id)}
+            disabled={d.id === "replay" && frames.length < 2}
+            title={d.label}
+          >
+            <span className="icon">{d.icon}</span>
+            <span className="label">{d.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {panel && (
+        <div className={`panel spread ${panel === "hint" ? "float" : ""}`} key={panel} role="dialog">
+          <header>
+            <b>{DOCK.find((d) => d.id === panel)?.label}</b>
+            <button className="x" onClick={() => setPanel(null)} aria-label="Close">✕</button>
+          </header>
+
+          {panel === "lessons" && (
+            <div className="lesson-list">
+              {groupByLevel(LESSONS).map(([levelName, items]) => (
+                <div key={levelName} className="level">
+                  <div className="level-title">
+                    {levelName}
+                    <span>{items.filter((l) => done.includes(l.id)).length}/{items.length}</span>
+                  </div>
+                  {items.map((l) => {
+                    const i = LESSONS.indexOf(l);
+                    return (
+                      <button key={l.id} className={`lesson-link ${i === index ? "active" : ""}`} onClick={() => goTo(i)}>
+                        <span className={`dot ${done.includes(l.id) ? "on" : ""}`} />
+                        {i + 1}. {l.title}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
-          ))}
-        </aside>
+          )}
 
-        <main className="main">
-          <section className="briefing">
-            <div>
-              <div className="concept">Rust idea: {lesson.concept}</div>
-              <h1>{lesson.title}</h1>
+          {panel === "hint" && (
+            <div className="stack">
+              <h3>{lesson.title}</h3>
+              <p>{lesson.hint}</p>
+              <button onClick={() => setPanel("solution")}>📖 Show the solution</button>
+            </div>
+          )}
+
+          {panel === "solution" && (
+            <div className="stack">
+              <pre className="solution">{lesson.solution}</pre>
+              <div className="row">
+                <button onClick={() => setCode(lesson.solution)}>Use this solution</button>
+                <button onClick={() => setCode(lesson.starter)}>Reset my code</button>
+              </div>
+            </div>
+          )}
+
+          {panel === "goals" && (
+            <div className="stack">
               <p className="brief">{lesson.brief}</p>
-            </div>
-            <div className="head-actions">
-              <button onClick={() => goTo(Math.max(0, index - 1))} disabled={index === 0}>← Prev</button>
-              <button onClick={() => goTo(Math.min(LESSONS.length - 1, index + 1))} disabled={index === LESSONS.length - 1}>Next →</button>
-            </div>
-          </section>
-
-          <div className="workspace">
-            <section className="panel code-panel">
-              <div className="toolbar">
-                <button className="run" onClick={execute}>▶ Run</button>
-                <label className="live">
-                  <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
-                  Live preview
-                </label>
-                <span className={`status ${errorDiags.length ? "bad" : "good"}`}>
-                  {errorDiags.length ? `${errorDiags.length} problem${errorDiags.length > 1 ? "s" : ""}` : "compiles ✓"}
-                </span>
-              </div>
-              <Editor value={code} onChange={setCode} activeLine={frame?.line ?? 0} />
-              <div className="code-actions">
-                <button onClick={() => setShowHint((s) => !s)}>{showHint ? "Hide hint" : "Hint"}</button>
-                <button onClick={() => setShowSolution((s) => !s)}>{showSolution ? "Hide solution" : "Show solution"}</button>
-                {showSolution && <button onClick={() => setCode(lesson.solution)}>Use solution</button>}
-                <button onClick={() => setCode(lesson.starter)}>Reset code</button>
-              </div>
-              {showHint && <div className="hint">{lesson.hint}</div>}
-              {showSolution && <pre className="solution">{lesson.solution}</pre>}
-              <div className="diagnostics">
-                {errorDiags.map((d, i) => (
-                  <div key={i} className={`diag ${d.code === "LOCK" ? "lock" : "error"}`}>
-                    <div>
-                      <b>{d.code === "LOCK" ? "locked" : "error"}{d.code && d.code !== "LOCK" ? `[${d.code}]` : ""}:</b> {d.message}
-                      <span className="loc"> line {d.line}</span>
-                    </div>
-                    {d.help && <div className="help">{d.help}</div>}
-                  </div>
+              <div className="concept">Rust idea: {lesson.concept}</div>
+              <ul className="goals">
+                {goals.map((g) => (
+                  <li key={g.text} className={g.ok ? "ok" : ""}>{g.ok ? "✓" : "○"} {g.text}</li>
                 ))}
-                {result?.error && (
-                  <div className="diag runtime">
-                    <div><b>panic:</b> {result.error.message} <span className="loc">line {result.error.line}</span></div>
-                  </div>
-                )}
-              </div>
-            </section>
+              </ul>
+              <div className="section-title">Output</div>
+              <pre className="output">{result && result.output.length ? result.output.join("\n") : "(nothing printed yet)"}</pre>
+              {result && (
+                <div className="stats">
+                  <span>moves {result.farm.stats.moves}</span>
+                  <span>tilled {result.farm.stats.tills}</span>
+                  <span>planted {result.farm.stats.plants}</span>
+                  <span>harvested {result.farm.harvested}</span>
+                </div>
+              )}
+            </div>
+          )}
 
-            <section className="panel farm-panel">
-              <div className="panel-title">
-                <span>Farm</span>
-                <span className="tick">tick {frame?.tick ?? 0}</span>
-              </div>
-              <div className="farm-wrap">
-                <FarmCanvas
-                  width={lesson.scenario.width}
-                  height={lesson.scenario.height}
-                  frames={frames.length ? frames : []}
-                  frameIndex={frameIndex}
-                  frameMs={320 / speed}
-                  bubble={bubble}
-                  hats={earned}
-                />
-              </div>
-              <div className="playback">
-                <button onClick={() => setPlaying((p) => !p)} disabled={frames.length < 2}>{playing ? "Pause" : "Play"}</button>
-                <button onClick={() => { setPlaying(false); setFrameIndex(0); }}>Restart</button>
-                <button onClick={() => { setPlaying(false); setFrameIndex(Math.max(0, frames.length - 1)); }}>Skip</button>
+          {panel === "replay" && (
+            <div className="stack">
+              <div className="row">
+                <button onClick={() => setPlaying((p) => !p)} disabled={frames.length < 2}>{playing ? "⏸ Pause" : "▶ Play"}</button>
+                <button onClick={() => { setPlaying(false); setFrameIndex(0); }}>⏮ Restart</button>
+                <button onClick={() => { setPlaying(false); setFrameIndex(Math.max(0, frames.length - 1)); }}>⏭ Skip</button>
                 <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="speed">
                   {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
                 </select>
@@ -258,40 +357,53 @@ export function App() {
                 value={frameIndex}
                 onChange={(e) => { setPlaying(false); setFrameIndex(Number(e.target.value)); }}
               />
-              <div className="action-line">
-                {frame && frame.action !== "start" ? `line ${frame.line}: ${frame.action}` : "Ready"}
-              </div>
-              {result && (
-                <div className="stats">
-                  <span>moves {result.farm.stats.moves}</span>
-                  <span>tilled {result.farm.stats.tills}</span>
-                  <span>planted {result.farm.stats.plants}</span>
-                  <span>harvested {result.farm.harvested}</span>
-                </div>
-              )}
-            </section>
+              <div className="action-line">{frame && frame.action !== "start" ? `line ${frame.line}: ${frame.action}` : "Ready"}</div>
+            </div>
+          )}
 
-            <section className="panel bottom-panel">
-              <div className="panel-title">
-                <span>Goals</span>
-                <span className="status good">{complete ? "Lesson complete!" : ""}</span>
-              </div>
-              <ul className="goals">
-                {goals.map((g) => (
-                  <li key={g.text} className={g.ok ? "ok" : ""}>{g.ok ? "✓" : "○"} {g.text}</li>
-                ))}
-              </ul>
-              <div className="panel-title"><span>Output</span></div>
-              <pre className="output">{result && result.output.length ? result.output.join("\n") : "(nothing printed yet)"}</pre>
-            </section>
-          </div>
-        </main>
-      </div>
+          {panel === "hats" && (
+            <div className="hat-list">
+              {(Object.keys(HATS) as HatId[]).map((h) => {
+                const on = earned.includes(h);
+                return (
+                  <div key={h} className={`hat-row ${on ? "on" : ""}`}>
+                    <span className="hat-icon">{h === "top" ? "🎩" : h === "chef" ? "👨‍🍳" : "👒"}</span>
+                    <div>
+                      <b>{on ? HATS[h].name : "Locked"}</b>
+                      <div className="muted">{HATS[h].how}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {panel === "settings" && (
+            <div className="stack">
+              <label className="setting">
+                <input
+                  type="checkbox"
+                  checked={!muted}
+                  onChange={(e) => {
+                    setMuted(!e.target.checked);
+                    setMutedState(!e.target.checked);
+                  }}
+                />
+                Sound effects
+              </label>
+              <label className="setting">
+                <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
+                Live preview (run while typing)
+              </label>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function groupByChapter(lessons: Lesson[]): [string, Lesson[]][] {
+function groupByLevel(lessons: Lesson[]): [string, Lesson[]][] {
   const map = new Map<string, Lesson[]>();
   for (const l of lessons) map.set(l.chapter, [...(map.get(l.chapter) ?? []), l]);
   return [...map.entries()];

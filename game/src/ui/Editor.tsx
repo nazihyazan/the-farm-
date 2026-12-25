@@ -9,21 +9,36 @@ interface Props {
   onChange: (value: string) => void;
   /** 1-based line the drone is executing right now (0 = none). */
   activeLine: number;
+  /** 1-based lines with compile errors; they are tinted red. */
+  errorLines: number[];
+  /** Ctrl/Cmd + Enter runs the code. */
+  onRun: () => void;
 }
 
-const setActive = StateEffect.define<number>();
+interface Marks {
+  active: number;
+  errors: number[];
+}
 
-const activeLineField = StateField.define<DecorationSet>({
+const setMarks = StateEffect.define<Marks>();
+
+const marksField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(deco, tr) {
     deco = deco.map(tr.changes);
     for (const e of tr.effects) {
-      if (e.is(setActive)) {
-        const line = e.value;
-        if (line <= 0 || line > tr.state.doc.lines) return Decoration.none;
-        const from = tr.state.doc.line(line).from;
-        return Decoration.set([Decoration.line({ class: "cm-drone-line" }).range(from)]);
+      if (!e.is(setMarks)) continue;
+      const doc = tr.state.doc;
+      const ranges: { from: number; deco: Decoration }[] = [];
+      const valid = (n: number) => n >= 1 && n <= doc.lines;
+      for (const line of e.value.errors) {
+        if (valid(line)) ranges.push({ from: doc.line(line).from, deco: Decoration.line({ class: "cm-error-line" }) });
       }
+      if (valid(e.value.active)) {
+        ranges.push({ from: doc.line(e.value.active).from, deco: Decoration.line({ class: "cm-drone-line" }) });
+      }
+      ranges.sort((a, b) => a.from - b.from);
+      return Decoration.set(ranges.map((r) => r.deco.range(r.from)));
     }
     return deco;
   },
@@ -32,11 +47,13 @@ const activeLineField = StateField.define<DecorationSet>({
 
 // Controlled CodeMirror editor. External value changes (lesson switch, solution
 // button) are pushed in; typing is reported through onChange.
-export function Editor({ value, onChange, activeLine }: Props) {
+export function Editor({ value, onChange, activeLine, errorLines, onRun }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onRunRef = useRef(onRun);
+  onRunRef.current = onRun;
 
   useEffect(() => {
     const v = new EditorView({
@@ -47,9 +64,14 @@ export function Editor({ value, onChange, activeLine }: Props) {
           lineNumbers(),
           history(),
           highlightActiveLine(),
-          keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+          keymap.of([
+            { key: "Mod-Enter", run: () => (onRunRef.current(), true) },
+            indentWithTab,
+            ...defaultKeymap,
+            ...historyKeymap,
+          ]),
           rust(),
-          activeLineField,
+          marksField,
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
           }),
@@ -70,8 +92,8 @@ export function Editor({ value, onChange, activeLine }: Props) {
   }, [value]);
 
   useEffect(() => {
-    view.current?.dispatch({ effects: setActive.of(activeLine) });
-  }, [activeLine]);
+    view.current?.dispatch({ effects: setMarks.of({ active: activeLine, errors: errorLines }) });
+  }, [activeLine, errorLines]);
 
   return <div className="editor" ref={host} />;
 }

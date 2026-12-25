@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Frame } from "../farm/world";
+import type { Crop, Frame } from "../farm/world";
 import { RIPEN_TICKS } from "../farm/world";
 import type { HatId } from "../farm/messages";
 
@@ -8,29 +8,58 @@ interface Props {
   height: number;
   frames: Frame[];
   frameIndex: number;
-  /** Time the playback spends on one frame, used to tween movement. */
+  /** Time the playback spends on one frame; movement is tweened over it. */
   frameMs: number;
   bubble?: string;
   hats: HatId[];
 }
 
-// Draws the farm on a canvas: tiles, crops, a drone that glides between
-// frames, a flip when a crop is harvested, and a speech bubble for mistakes.
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  kind: "dust" | "spark" | "seed" | "text";
+  size: number;
+  text?: string;
+}
+
+const HAT_EMOJI: Record<HatId, string> = { top: "🎩", chef: "👨‍🍳", straw: "👒" };
+const SOIL_TOP = "#7a4f2c";
+const SOIL_SIDE = "#4a2e18";
+const GRASS_TOP = "#5aa64c";
+const GRASS_SIDE = "#34642c";
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const hash = (x: number, y: number) => {
+  const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+// The farm is drawn as a 3D board: each tile has a top face and a thick side,
+// and the whole canvas is tilted in CSS. The drone glides, hops and tilts.
 export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const changedAt = useRef(performance.now());
   const latest = useRef({ width, height, frames, frameIndex, frameMs, bubble, hats });
   latest.current = { width, height, frames, frameIndex, frameMs, bubble, hats };
+  const changedAt = useRef(performance.now());
+  const particles = useRef<Particle[]>([]);
+  const viewSize = useRef({ w: 0, h: 0 });
 
-  // Restart the tween whenever the playback moves to another frame.
+  // Each new step restarts the glide and throws effects (dust, sparks, +1).
   useEffect(() => {
     changedAt.current = performance.now();
-  }, [frameIndex]);
+    spawnEffects(latest.current, particles.current, viewSize.current);
+  }, [frameIndex, frames]);
 
   useEffect(() => {
     const c = canvas.current!;
     const ctx = c.getContext("2d")!;
     let raf = 0;
+    let last = performance.now();
     const resize = () => {
       const r = c.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
@@ -42,12 +71,18 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
     const ro = new ResizeObserver(resize);
     ro.observe(c);
 
-    const draw = () => {
-      const s = latest.current;
+    const draw = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
       const r = c.getBoundingClientRect();
-      const now = performance.now();
-      const t = Math.min(1, (now - changedAt.current) / Math.max(1, s.frameMs));
-      renderFarm(ctx, r.width, r.height, s, t, now);
+      viewSize.current = { w: r.width, h: r.height };
+      particles.current = particles.current.filter((p) => {
+        p.life += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        return p.life < p.max;
+      });
+      renderFarm(ctx, r.width, r.height, latest.current, now, changedAt.current, particles.current);
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -60,261 +95,317 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
   return <canvas className="farm-canvas" ref={canvas} />;
 }
 
-function hash(x: number, y: number): number {
-  const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return v - Math.floor(v);
+function layout(w: number, h: number, cols: number, rows: number) {
+  const pad = Math.min(w, h) * 0.06;
+  const size = Math.min((w - pad * 2) / cols, (h - pad * 2) / rows);
+  return { size, ox: (w - size * cols) / 2, oy: (h - size * rows) / 2 };
 }
 
-function renderFarm(ctx: CanvasRenderingContext2D, w: number, h: number, s: Props, t: number, now: number) {
+function spawnEffects(
+  s: { frames: Frame[]; frameIndex: number; width: number; height: number },
+  out: Particle[],
+  view: { w: number; h: number },
+) {
+  const frame = s.frames[s.frameIndex];
+  if (!frame || s.frameIndex === 0 || view.w === 0) return;
+  const prev = s.frames[s.frameIndex - 1];
+  const { size, ox, oy } = layout(view.w, view.h, s.width, s.height);
+  const at = (x: number, y: number) => ({ x: ox + (x + 0.5) * size, y: oy + (y + 0.5) * size });
+  const rand = (n: number) => (Math.random() * 2 - 1) * n;
+
+  const burst = (x: number, y: number, count: number, kind: Particle["kind"], speed: number, max: number, sz: number) => {
+    const p = at(x, y);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + rand(0.4);
+      out.push({ x: p.x, y: p.y, vx: Math.cos(a) * speed * (0.6 + Math.random() * 0.6), vy: Math.sin(a) * speed * (0.6 + Math.random() * 0.6) - speed * 0.25, life: 0, max: max * (0.8 + Math.random() * 0.4), kind, size: sz });
+    }
+  };
+
+  if (frame.action.startsWith("move")) burst(prev.x, prev.y, 9, "dust", size * 0.9, 0.7, size * 0.05);
+  else if (frame.action.startsWith("till")) burst(frame.x, frame.y, 12, "dust", size * 0.7, 0.6, size * 0.045);
+  else if (frame.action.startsWith("plant")) burst(frame.x, frame.y, 10, "seed", size * 0.5, 0.9, size * 0.04);
+  else if (frame.action.startsWith("harvest")) {
+    burst(frame.x, frame.y, 16, "spark", size * 1.1, 0.8, size * 0.035);
+    if (frame.harvested > prev.harvested) {
+      const p = at(frame.x, frame.y);
+      out.push({ x: p.x, y: p.y - size * 0.3, vx: 0, vy: -size * 0.9, life: 0, max: 1.1, kind: "text", size: size * 0.26, text: "+1" });
+    }
+  }
+}
+
+function renderFarm(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  s: { width: number; height: number; frames: Frame[]; frameIndex: number; frameMs: number; bubble?: string; hats: HatId[] },
+  now: number,
+  changedAt: number,
+  particles: Particle[],
+) {
+  ctx.clearRect(0, 0, w, h);
   const frame = s.frames[s.frameIndex];
   if (!frame) return;
   const prev = s.frames[Math.max(0, s.frameIndex - 1)] ?? frame;
-  const cols = s.width;
-  const rows = s.height;
-  const pad = 26;
-  const size = Math.min((w - pad * 2) / cols, (h - pad * 2) / rows);
-  const ox = (w - size * cols) / 2;
-  const oy = (h - size * rows) / 2;
-  const gap = Math.max(2, size * 0.04);
-
-  // Background: dark, like a night sky over the field.
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, "#19202b");
-  bg.addColorStop(1, "#0d1118");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-
+  const { size, ox, oy } = layout(w, h, s.width, s.height);
+  const gap = size * 0.05;
+  const inner = size - gap;
+  const depth = size * 0.16;
   const tileX = (x: number) => ox + x * size + gap / 2;
   const tileY = (y: number) => oy + y * size + gap / 2;
-  const inner = size - gap;
+  const t = clamp((now - changedAt) / Math.max(1, s.frameMs), 0, 1);
+  const eased = easeInOutCubic(t);
 
-  // Tiles.
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const i = y * cols + x;
-      const isSoil = frame.ground[i] === "Soil";
+  // Tiles: thick side first, then the lit top face.
+  for (let y = 0; y < s.height; y++) {
+    for (let x = 0; x < s.width; x++) {
+      const isSoil = frame.ground[y * s.width + x] === "Soil";
       const px = tileX(x);
       const py = tileY(y);
-      ctx.fillStyle = isSoil ? "#6b4526" : "#4f8f3f";
-      ctx.fillRect(px, py, inner, inner);
-      // Top bevel for a little depth.
-      ctx.fillStyle = isSoil ? "rgba(255,220,170,0.08)" : "rgba(200,255,160,0.12)";
-      ctx.fillRect(px, py, inner, inner * 0.12);
+      ctx.fillStyle = isSoil ? SOIL_SIDE : GRASS_SIDE;
+      roundRect(ctx, px, py, inner, inner, size * 0.1);
+      ctx.fill();
+      ctx.fillStyle = isSoil ? SOIL_TOP : GRASS_TOP;
+      roundRect(ctx, px, py, inner, inner - depth, size * 0.1);
+      ctx.fill();
       if (isSoil) {
-        ctx.strokeStyle = "rgba(40,20,8,0.45)";
+        ctx.strokeStyle = "rgba(40,20,8,0.4)";
         ctx.lineWidth = Math.max(1, size * 0.03);
         for (let k = 1; k <= 3; k++) {
-          const fy = py + (inner * k) / 4;
+          const fy = py + ((inner - depth) * k) / 4;
           ctx.beginPath();
-          ctx.moveTo(px + inner * 0.12, fy);
-          ctx.lineTo(px + inner * 0.88, fy);
+          ctx.moveTo(px + inner * 0.14, fy);
+          ctx.lineTo(px + inner * 0.86, fy);
           ctx.stroke();
         }
       } else {
-        // Grass tufts, placed by a deterministic hash so they never flicker.
-        ctx.strokeStyle = "rgba(170,230,120,0.7)";
+        ctx.strokeStyle = "rgba(190,240,140,0.75)";
         ctx.lineWidth = Math.max(1, size * 0.03);
         for (let k = 0; k < 3; k++) {
           const tx = px + inner * (0.2 + 0.3 * k + 0.1 * hash(x + k, y));
-          const ty = py + inner * (0.75 + 0.1 * hash(y, x + k));
+          const ty = py + (inner - depth) * (0.78 + 0.08 * hash(y, x + k));
           ctx.beginPath();
           ctx.moveTo(tx, ty);
-          ctx.lineTo(tx - size * 0.03, ty - size * 0.12);
+          ctx.lineTo(tx - size * 0.03, ty - size * 0.13);
           ctx.moveTo(tx, ty);
-          ctx.lineTo(tx + size * 0.03, ty - size * 0.1);
+          ctx.lineTo(tx + size * 0.03, ty - size * 0.11);
           ctx.stroke();
         }
       }
     }
   }
 
-  // Crops. When a crop was just harvested, flip the previous frame's crop away.
-  const harvesting = frame.action.startsWith("harvest") && frame.harvested > prev.harvested;
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const i = y * cols + x;
+  // Drone position: glides between tiles, but a wrap-around jump snaps.
+  const moving = frame.action.startsWith("move") && s.frameIndex > 0;
+  const jump = Math.abs(frame.x - prev.x) > 1 || Math.abs(frame.y - prev.y) > 1;
+  const gx = moving && !jump ? prev.x + (frame.x - prev.x) * eased : frame.x;
+  const gy = moving && !jump ? prev.y + (frame.y - prev.y) * eased : frame.y;
+  const droneGround = { x: ox + (gx + 0.5) * size, y: oy + (gy + 0.5) * size };
+  const hop = moving && !jump ? Math.sin(Math.PI * t) * size * 0.2 : 0;
+  const hover = Math.sin(now / 420) * size * 0.02;
+  const tilt = ((frame.x - prev.x) * 0.2 - (frame.y - prev.y) * 0.2) * (moving && !jump ? Math.sin(Math.PI * t) : 0);
+  const droneR = size * 0.2;
+
+  // Crops. A harvest flips the picked crop away during its tween.
+  const harvesting = frame.action.startsWith("harvest") && s.frameIndex > 0;
+  for (let y = 0; y < s.height; y++) {
+    for (let x = 0; x < s.width; x++) {
+      const i = y * s.width + x;
+      const cx = ox + (x + 0.5) * size;
+      const cy = oy + (y + 0.5) * size - depth / 2;
       const isDroneTile = frame.x === x && frame.y === y;
-      let crop = frame.crops[i];
-      let flip = 1;
-      if (harvesting && isDroneTile && prev.crops[i]) {
-        crop = prev.crops[i];
-        flip = Math.abs(Math.cos(t * Math.PI));
-        if (t >= 1) crop = null;
+      if (harvesting && isDroneTile && prev.crops[i] && !frame.crops[i]) {
+        const flip = Math.max(0.05, Math.cos(t * Math.PI / 2));
+        drawCrop(ctx, cx, cy, size * 0.8, prev.crops[i]!, prev.tick, flip);
+      } else if (frame.crops[i]) {
+        drawCrop(ctx, cx, cy, size * 0.8, frame.crops[i]!, frame.tick, 1);
+        if (frame.crops[i]!.plantedAt + RIPEN_TICKS[frame.crops[i]!.kind] <= frame.tick) {
+          const pulse = 0.5 + 0.5 * Math.sin(now / 180);
+          ctx.strokeStyle = `rgba(255,200,90,${0.25 + 0.35 * pulse})`;
+          ctx.lineWidth = Math.max(2, size * 0.03);
+          ctx.beginPath();
+          ctx.arc(cx, cy, size * (0.36 + 0.04 * pulse), 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
-      if (!crop) continue;
-      const ripenAt = RIPEN_TICKS[crop.kind];
-      const growth = Math.min(1, (frame.tick - crop.plantedAt) / ripenAt);
-      const ripe = growth >= 1;
-      drawCrop(ctx, tileX(x) + inner / 2, tileY(y) + inner / 2, inner, crop.kind, growth, ripe, flip, now);
     }
   }
 
-  // Drone position glides from the previous frame to this one.
-  const jumped = Math.abs(frame.x - prev.x) > 1 || Math.abs(frame.y - prev.y) > 1;
-  const k = jumped ? 1 : easeInOut(t);
-  const dx = prev.x + (frame.x - prev.x) * k;
-  const dy = prev.y + (frame.y - prev.y) * k;
-  const dronePx = tileX(dx) + inner / 2;
-  const dronePy = tileY(dy) + inner / 2 - inner * 0.18 + Math.sin(now / 240) * inner * 0.03;
-  drawDrone(ctx, dronePx, dronePy, inner, now, s.hats);
+  // Drone shadow shrinks as the drone rises.
+  const shadowScale = 1 - clamp(hop / (size * 0.4), 0, 0.6);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath();
+  ctx.ellipse(droneGround.x, droneGround.y + depth * 0.2, droneR * 1.1 * shadowScale, droneR * 0.5 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  if (s.bubble) drawBubble(ctx, dronePx, dronePy - inner * 0.62, s.bubble, w);
+  const dcx = droneGround.x;
+  const dcy = droneGround.y - droneR * 0.7 - hop + hover;
+  drawDrone(ctx, dcx, dcy, droneR, now, moving && !jump ? 0.07 : 0.02, tilt, s.hats);
 
-  // Coordinates on each tile, small and quiet.
-  ctx.font = `${Math.max(9, size * 0.14)}px system-ui, sans-serif`;
-  ctx.fillStyle = "rgba(255,255,255,0.35)";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "bottom";
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      ctx.fillText(`${x},${y}`, tileX(x) + 3, tileY(y) + inner - 2);
-    }
-  }
+  // Speech bubble for mistakes.
+  if (s.bubble) drawBubble(ctx, w, h, dcx, dcy - droneR * 1.8, s.bubble);
+
+  // Particles, drawn last so they sit on top of everything.
+  for (const p of particles) drawParticle(ctx, p);
 }
 
-function easeInOut(t: number): number {
-  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
 }
 
-function drawCrop(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  inner: number,
-  kind: "Grass" | "Carrot",
-  growth: number,
-  ripe: boolean,
-  flip: number,
-  now: number,
-) {
+function drawCrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, crop: Crop, tick: number, flipY: number) {
+  const kind = crop.kind;
+  const growth = clamp((tick - crop.plantedAt) / RIPEN_TICKS[kind], 0, 1);
+  const ripe = growth >= 1;
+  const k = s * (0.4 + 0.6 * growth) * 0.5;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.scale(1, Math.max(0.05, flip));
-  const scale = 0.35 + 0.65 * growth;
-  const u = inner * 0.22 * scale;
+  ctx.scale(1, flipY);
   if (kind === "Carrot") {
-    // Leafy top, then the orange root once it is ripe.
     ctx.fillStyle = "#4bb543";
     ctx.beginPath();
-    ctx.ellipse(-u * 0.4, -u * 1.1, u * 0.35, u * 0.6, -0.5, 0, Math.PI * 2);
-    ctx.ellipse(u * 0.4, -u * 1.1, u * 0.35, u * 0.6, 0.5, 0, Math.PI * 2);
+    ctx.ellipse(-k * 0.25, -k * 1.0, k * 0.22, k * 0.45, -0.45, 0, Math.PI * 2);
+    ctx.ellipse(k * 0.25, -k * 1.0, k * 0.22, k * 0.45, 0.45, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = ripe ? "#ff8c2b" : "#b9d98a";
     ctx.beginPath();
-    ctx.moveTo(-u * 0.5, -u * 0.4);
-    ctx.lineTo(u * 0.5, -u * 0.4);
-    ctx.lineTo(0, u * 1.2);
+    ctx.moveTo(-k * 0.38, -k * 0.35);
+    ctx.lineTo(k * 0.38, -k * 0.35);
+    ctx.lineTo(0, k * 0.95);
     ctx.closePath();
     ctx.fill();
   } else {
     ctx.fillStyle = "#7fd46a";
-    for (let k = -1; k <= 1; k++) {
+    for (const dx of [-0.38, 0, 0.38]) {
       ctx.beginPath();
-      ctx.ellipse(k * u * 0.5, -u * 0.6, u * 0.22, u * 0.7 * (k === 0 ? 1 : 0.7), k * 0.4, 0, Math.PI * 2);
+      ctx.ellipse(dx * k, -k * 0.5, k * 0.22, k * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-  }
-  if (ripe) {
-    // Pulsing ring: "ready to harvest".
-    const pulse = 0.5 + 0.5 * Math.sin(now / 200);
-    ctx.strokeStyle = `rgba(255,200,90,${0.35 + 0.4 * pulse})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, inner * (0.42 + 0.04 * pulse), 0, Math.PI * 2);
-    ctx.stroke();
   }
   ctx.restore();
 }
 
-function drawDrone(ctx: CanvasRenderingContext2D, cx: number, cy: number, inner: number, now: number, hats: HatId[]) {
-  const r = inner * 0.26;
-  // Shadow on the ground.
-  ctx.fillStyle = "rgba(0,0,0,0.3)";
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + inner * 0.2, r * 0.9, r * 0.35, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Rotor arms and spinning rotors.
-  ctx.strokeStyle = "#2b3440";
-  ctx.lineWidth = Math.max(2, inner * 0.04);
-  for (const [ax, ay] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+function drawDrone(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  now: number,
+  spinSpeed: number,
+  tilt: number,
+  hats: HatId[],
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(tilt);
+  // Arms and spinning rotors.
+  const rot = now * spinSpeed;
+  for (const [ax, ay] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const rx = ax * r * 0.95;
+    const ry = ay * r * 0.55;
+    ctx.strokeStyle = "#2b3440";
+    ctx.lineWidth = Math.max(2, r * 0.12);
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + ax * r, cy + ay * r * 0.6);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(rx, ry);
     ctx.stroke();
-    const spin = Math.cos(now / 30 + ax * ay);
-    ctx.fillStyle = "rgba(220,235,255,0.55)";
+    const squash = Math.abs(Math.cos(rot + ax * ay * 0.8)) * 0.8 + 0.2;
+    ctx.fillStyle = "rgba(225,240,255,0.42)";
     ctx.beginPath();
-    ctx.ellipse(cx + ax * r, cy + ay * r * 0.6, r * 0.5 * Math.abs(spin) + r * 0.08, r * 0.12, 0, 0, Math.PI * 2);
+    ctx.ellipse(rx, ry, r * 0.6 * squash, r * 0.13, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Body: a small hay-coloured pod, like the original drone.
-  ctx.fillStyle = "#e0b04f";
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, r * 0.5, r * 0.4, 0, 0, Math.PI * 2);
+  // Body: a gold shell with a highlight and a camera eye.
+  const grad = ctx.createLinearGradient(0, -r * 0.5, 0, r * 0.5);
+  grad.addColorStop(0, "#ffd976");
+  grad.addColorStop(1, "#b9832b");
+  ctx.fillStyle = grad;
+  roundRect(ctx, -r * 0.62, -r * 0.46, r * 1.24, r * 0.92, r * 0.3);
   ctx.fill();
-  ctx.strokeStyle = "rgba(90,60,10,0.6)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  // Hat: the best earned one.
-  const hat = hats[hats.length - 1];
-  if (hat) drawHat(ctx, cx, cy - r * 0.45, r, hat);
-}
-
-function drawHat(ctx: CanvasRenderingContext2D, cx: number, y: number, r: number, hat: HatId) {
-  if (hat === "top") {
-    ctx.fillStyle = "#15151a";
-    ctx.fillRect(cx - r * 0.35, y - r * 0.9, r * 0.7, r * 0.8);
-    ctx.fillRect(cx - r * 0.6, y - r * 0.12, r * 1.2, r * 0.16);
-  } else if (hat === "chef") {
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.3, y - r * 0.5, r * 0.35, 0, Math.PI * 2);
-    ctx.arc(cx, y - r * 0.7, r * 0.4, 0, Math.PI * 2);
-    ctx.arc(cx + r * 0.3, y - r * 0.5, r * 0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(cx - r * 0.45, y - r * 0.3, r * 0.9, r * 0.25);
-  } else {
-    ctx.fillStyle = "#e8c35a";
-    ctx.beginPath();
-    ctx.ellipse(cx, y, r * 0.8, r * 0.22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#c79a2c";
-    ctx.beginPath();
-    ctx.ellipse(cx, y - r * 0.2, r * 0.4, r * 0.3, 0, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.35)";
+  roundRect(ctx, -r * 0.45, -r * 0.36, r * 0.9, r * 0.22, r * 0.12);
+  ctx.fill();
+  ctx.fillStyle = "#1d232b";
+  ctx.beginPath();
+  ctx.arc(0, r * 0.08, r * 0.17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#7ddcff";
+  ctx.beginPath();
+  ctx.arc(r * 0.05, r * 0.03, r * 0.05, 0, Math.PI * 2);
+  ctx.fill();
+  // The best hat earned so far.
+  const hat = (["straw", "chef", "top"] as HatId[]).find((h) => hats.includes(h));
+  if (hat) {
+    ctx.font = `${Math.round(r * 1.1)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(HAT_EMOJI[hat], 0, -r * 0.42);
   }
+  ctx.restore();
 }
 
-function drawBubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, canvasW: number) {
-  ctx.font = "600 13px system-ui, sans-serif";
-  const maxW = Math.min(260, canvasW - 24);
-  const words = text.split(" ");
+function drawBubble(ctx: CanvasRenderingContext2D, w: number, h: number, x: number, y: number, text: string) {
+  ctx.font = "600 14px system-ui, sans-serif";
+  const maxW = Math.min(w * 0.6, 300);
   const lines: string[] = [];
   let line = "";
-  for (const word of words) {
-    const test = line ? `${line} ${word}` : word;
-    if (ctx.measureText(test).width > maxW - 16 && line) {
+  for (const word of text.split(/\s+/)) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (ctx.measureText(candidate).width > maxW - 20 && line) {
       lines.push(line);
       line = word;
-    } else {
-      line = test;
-    }
+    } else line = candidate;
   }
   if (line) lines.push(line);
-  const w = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16);
-  const h = lines.length * 17 + 10;
-  const bx = Math.min(Math.max(12, x - w / 2), canvasW - w - 12);
-  const by = Math.max(8, y - h - 10);
-  ctx.fillStyle = "#f4f1e8";
+  const bw = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 22);
+  const bh = lines.length * 19 + 14;
+  const bx = clamp(x - bw / 2, 8, w - bw - 8);
+  const by = clamp(y - bh - 10, 8, h - bh - 8);
+  ctx.fillStyle = "rgba(244,241,232,0.97)";
   ctx.strokeStyle = "#e0b04f";
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(bx, by, w, h, 8);
+  roundRect(ctx, bx, by, bw, bh, 10);
   ctx.fill();
   ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(clamp(x, bx + 12, bx + bw - 12) - 7, by + bh);
+  ctx.lineTo(x, by + bh + 9);
+  ctx.lineTo(clamp(x, bx + 12, bx + bw - 12) + 7, by + bh);
+  ctx.fill();
   ctx.fillStyle = "#1d232b";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  lines.forEach((l, i) => ctx.fillText(l, bx + 8, by + 6 + i * 17));
+  lines.forEach((l, i) => ctx.fillText(l, bx + 11, by + 7 + i * 19));
+}
+
+function drawParticle(ctx: CanvasRenderingContext2D, p: Particle) {
+  const a = 1 - p.life / p.max;
+  if (p.kind === "dust") {
+    ctx.fillStyle = `rgba(214,184,132,${0.55 * a})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * (1 + (1 - a) * 2.2), 0, Math.PI * 2);
+    ctx.fill();
+  } else if (p.kind === "spark") {
+    ctx.fillStyle = `rgba(255,224,110,${a})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * (0.6 + a), 0, Math.PI * 2);
+    ctx.fill();
+  } else if (p.kind === "seed") {
+    ctx.fillStyle = `rgba(160,240,130,${a})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * a + 1, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.font = `800 ${Math.round(p.size)}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = `rgba(255,220,100,${a})`;
+    ctx.fillText(p.text ?? "", p.x, p.y);
+  }
 }
