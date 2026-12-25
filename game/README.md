@@ -28,6 +28,24 @@ It is **not** `rustc`. Error messages imitate rustc, but it does not check every
 (for example, borrowing and ownership are not modelled). This keeps the game
 self-contained: players do not need a Rust toolchain installed.
 
+## Install on Pop!_OS / Ubuntu
+
+Linux builds are produced by the **Rust Farm (Electron, Linux)** GitHub Actions workflow
+(`.github/workflows/game-linux.yml`). Download the `rust-farm-linux` artifact from the run, then:
+
+```bash
+sudo apt install ./rust-farm-1.0.0-amd64.deb     # Pop!_OS / Ubuntu / Debian
+# or, for the portable build:
+chmod +x rust-farm-1.0.0-x64.AppImage && ./rust-farm-1.0.0-x64.AppImage
+```
+
+To build locally on a Linux machine with internet access:
+
+```bash
+npm ci
+npm run dist:linux     # writes release/*.deb and release/*.AppImage
+```
+
 ## Run it
 
 ```bash

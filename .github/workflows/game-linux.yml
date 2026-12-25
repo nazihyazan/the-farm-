@@ -1,0 +1,46 @@
+name: Rust Farm (Electron, Linux)
+
+on:
+  push:
+    paths:
+      - "game/**"
+      - ".github/workflows/game-linux.yml"
+  pull_request:
+    paths:
+      - "game/**"
+      - ".github/workflows/game-linux.yml"
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: game
+
+jobs:
+  build-linux:
+    name: Build .deb and AppImage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Type-check, unit checks and web build
+        run: |
+          npx tsc --noEmit
+          npx tsx tests/run.ts
+          npx vite build
+      - name: Package for Linux (Pop!_OS / Ubuntu / Debian)
+        env:
+          ELECTRON_BUILDER_CACHE: ${{ runner.temp }}/electron-builder-cache
+        run: npx electron-builder --linux --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-farm-linux
+          path: |
+            game/release/*.deb
+            game/release/*.AppImage
+          if-no-files-found: error

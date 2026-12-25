@@ -11,16 +11,59 @@
     "build": "tsc --noEmit && vite build",
     "test": "tsx tests/run.ts",
     "start": "npm run build && electron .",
-    "dist": "npm run build && electron-builder --publish never"
+    "dist": "npm run build && electron-builder --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never"
   },
   "build": {
     "appId": "com.example.rustfarm",
     "productName": "Rust Farm",
-    "directories": { "output": "release" },
-    "files": ["dist/**/*", "electron/**/*", "package.json"],
-    "win": { "target": ["nsis"] },
-    "linux": { "target": ["AppImage"], "category": "Education" },
-    "mac": { "target": ["dmg"], "category": "public.app-category.education" }
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "category": "Education",
+      "maintainer": "Rust Farm <rustfarm@example.com>",
+      "synopsis": "Learn Rust by programming a farm drone",
+      "desktop": {
+        "Name": "Rust Farm",
+        "Comment": "Learn Rust by programming a farm drone",
+        "Categories": "Education;Game;"
+      },
+      "artifactName": "rust-farm-${version}-${arch}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.education"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
+    }
   },
   "dependencies": {
     "@codemirror/commands": "^6.8.0",
