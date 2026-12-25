@@ -4,6 +4,8 @@
   "version": "1.0.0",
   "private": true,
   "description": "Learn Rust step by step by programming a farm drone.",
+  "author": "Rust Farm <rustfarm@example.com>",
+  "homepage": "https://github.com/nazihyazan/the-farm-",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
