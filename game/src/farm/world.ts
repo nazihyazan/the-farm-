@@ -3,7 +3,7 @@
 
 export type Direction = "North" | "East" | "South" | "West";
 export type GroundKind = "Grassland" | "Soil";
-export type CropKind = "None" | "Grass" | "Carrot";
+export type CropKind = "None" | "Grass" | "Carrot" | "Tomato" | "Sunflower" | "Pumpkin";
 
 export interface Crop {
   kind: Exclude<CropKind, "None">;
@@ -43,7 +43,14 @@ export interface Stats {
   waits: number;
 }
 
-export const RIPEN_TICKS: Record<Crop["kind"], number> = { Grass: 2, Carrot: 3 };
+// Ticks from planting until a crop can be harvested. Slow crops pay more.
+export const RIPEN_TICKS: Record<Crop["kind"], number> = {
+  Grass: 2,
+  Carrot: 3,
+  Tomato: 3,
+  Sunflower: 5,
+  Pumpkin: 6,
+};
 export const MAX_ACTIONS = 1500;
 
 /** A runtime error raised by the farm (shown as a panic in the output). */
@@ -51,7 +58,7 @@ export class FarmError extends Error {}
 
 const ENUM_VARIANTS: Record<string, string[]> = {
   Direction: ["North", "East", "South", "West"],
-  Entity: ["None", "Grass", "Carrot"],
+  Entity: ["None", "Grass", "Carrot", "Tomato", "Sunflower", "Pumpkin"],
   GroundType: ["Grassland", "Soil"],
 };
 
@@ -139,7 +146,7 @@ export class Farm {
 
   plant(e: EnumValue): void {
     const [x, y] = this.idx();
-    if (e.variant === "None") throw new FarmError("plant needs a crop: Entity::Grass or Entity::Carrot");
+    if (e.variant === "None") throw new FarmError("plant needs a crop, for example Entity::Carrot or Entity::Pumpkin");
     if (this.ground[y][x] !== "Soil") throw new FarmError("plant needs Soil: call till() on this tile first");
     if (this.crops[y][x]) throw new FarmError("this tile already has a crop");
     this.crops[y][x] = { kind: e.variant as Crop["kind"], plantedAt: this.tick };

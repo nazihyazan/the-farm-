@@ -361,7 +361,71 @@ function makeCrop(kind: Kind, x: number, z: number): CropView {
   group.position.set(x, 0, z);
   const disposables: { dispose(): void }[] = [];
   let rootMat: THREE.MeshStandardMaterial | undefined;
-  if (kind === "Carrot") {
+  if (kind === "Tomato") {
+    // A staked vine with three red fruit.
+    const stakeMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3c, roughness: 0.9 });
+    const vineMat = new THREE.MeshStandardMaterial({ color: 0x3f9e43, roughness: 0.8 });
+    const fruitMat = new THREE.MeshStandardMaterial({ color: 0xe0392b, roughness: 0.35 });
+    const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.75, 8), stakeMat);
+    stake.position.y = 0.38;
+    stake.castShadow = true;
+    group.add(stake);
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), vineMat);
+    bush.scale.set(1, 0.8, 1);
+    bush.position.y = 0.45;
+    bush.castShadow = true;
+    group.add(bush);
+    for (const [dx, dy, dz] of [[0.14, 0.3, 0.08], [-0.12, 0.4, -0.1], [0.04, 0.62, 0.12]]) {
+      const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), fruitMat);
+      fruit.position.set(dx, dy, dz);
+      fruit.castShadow = true;
+      group.add(fruit);
+      disposables.push(fruit.geometry);
+    }
+    disposables.push(stake.geometry, bush.geometry, stakeMat, vineMat, fruitMat);
+  } else if (kind === "Sunflower") {
+    // Tall stalk with a big face of petals.
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x4f9a3a, roughness: 0.8 });
+    const petalMat = new THREE.MeshStandardMaterial({ color: 0xffd23a, roughness: 0.5 });
+    const seedMat = new THREE.MeshStandardMaterial({ color: 0x6b3f1d, roughness: 0.9 });
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 1.0, 8), stemMat);
+    stem.position.y = 0.5;
+    stem.castShadow = true;
+    group.add(stem);
+    const head = new THREE.Group();
+    head.position.y = 1.02;
+    group.add(head);
+    const petalGeo = new THREE.SphereGeometry(0.1, 10, 8);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const petal = new THREE.Mesh(petalGeo, petalMat);
+      petal.scale.set(0.45, 1.6, 0.25);
+      petal.position.set(Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0);
+      petal.rotation.z = a - Math.PI / 2;
+      petal.castShadow = true;
+      head.add(petal);
+    }
+    const center = new THREE.Mesh(new THREE.CircleGeometry(0.13, 24), seedMat);
+    center.position.z = 0.02;
+    head.add(center);
+    disposables.push(stem.geometry, petalGeo, center.geometry, stemMat, petalMat, seedMat);
+  } else if (kind === "Pumpkin") {
+    // A squat orange pumpkin with ribs and a curly stem.
+    const pumpMat = new THREE.MeshStandardMaterial({ color: 0xe8771e, roughness: 0.65 });
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x5a7a2a, roughness: 0.8 });
+    const ribGeo = new THREE.SphereGeometry(0.2, 16, 12);
+    for (const dx of [-0.1, 0, 0.1]) {
+      const rib = new THREE.Mesh(ribGeo, pumpMat);
+      rib.scale.set(0.55, 0.7, 0.55);
+      rib.position.set(dx, 0.16, 0);
+      rib.castShadow = true;
+      group.add(rib);
+    }
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.12, 8), stemMat);
+    stem.position.set(0, 0.36, 0);
+    group.add(stem);
+    disposables.push(ribGeo, stem.geometry, pumpMat, stemMat);
+  } else if (kind === "Carrot") {
     rootMat = new THREE.MeshStandardMaterial({ color: 0xb9d98a, roughness: 0.7 });
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x4bb543, roughness: 0.8 });
     const root = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 12), rootMat);

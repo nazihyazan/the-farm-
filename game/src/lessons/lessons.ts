@@ -320,6 +320,70 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "garden-mix",
+    chapter: "Level 5 · Patterns",
+    title: "Garden Mix",
+    concept: "Enum variants name the many kinds of things in a world",
+    brief:
+      "Four crops grow in different ways: Tomato, Sunflower, Pumpkin and Carrot. Plant them in that order along row 0, moving East between tiles. Each tile is Soil.",
+    starter: `fn main() {\n    // plant the four crops in order, moving East after each\n}\n`,
+    hint: "plant(Entity::Tomato); move_dir(Direction::East); then the same for Sunflower, Pumpkin and Carrot.",
+    solution: `fn main() {\n    plant(Entity::Tomato);\n    move_dir(Direction::East);\n    plant(Entity::Sunflower);\n    move_dir(Direction::East);\n    plant(Entity::Pumpkin);\n    move_dir(Direction::East);\n    plant(Entity::Carrot);\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      {
+        text: "Tomato, Sunflower, Pumpkin, Carrot in that order",
+        check: (r) =>
+          ok(r) &&
+          ["Tomato", "Sunflower", "Pumpkin", "Carrot"].every((k, x) => r.farm.cropAt(x, 0)?.kind === k),
+      },
+    ],
+  },
+  {
+    id: "read-the-field",
+    chapter: "Level 5 · Patterns",
+    title: "Read the Field",
+    concept: "if with a sensor: act only on what you see",
+    brief:
+      "Two tomatoes and two carrots are ready to pick. Walk row 0. Harvest only the tomatoes, and leave the carrots in the ground for later.",
+    starter: `fn main() {\n    for _ in 0..4 {\n        // if this tile holds a Tomato, harvest it\n        move_dir(Direction::East);\n    }\n}\n`,
+    hint: "if get_entity_type() == Entity::Tomato { harvest(); } goes inside the loop, before move_dir.",
+    solution: `fn main() {\n    for _ in 0..4 {\n        if get_entity_type() == Entity::Tomato {\n            harvest();\n        }\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: {
+      ...FIELD,
+      ground: [soilRow(4)],
+      crops: [
+        { x: 0, y: 0, kind: "Tomato", plantedAt: -10 },
+        { x: 1, y: 0, kind: "Carrot", plantedAt: -10 },
+        { x: 2, y: 0, kind: "Tomato", plantedAt: -10 },
+        { x: 3, y: 0, kind: "Carrot", plantedAt: -10 },
+      ],
+    },
+    goals: [
+      { text: "Harvest exactly two tomatoes", check: (r) => ok(r) && r.farm.harvested === 2 },
+      {
+        text: "Both carrots are still growing in the field",
+        check: (r) => r.farm.cropAt(1, 0)?.kind === "Carrot" && r.farm.cropAt(3, 0)?.kind === "Carrot",
+      },
+    ],
+  },
+  {
+    id: "pumpkin-patch",
+    chapter: "Level 5 · Patterns",
+    title: "Pumpkin Patch",
+    concept: "Waiting is part of the program: slow crops need more ticks",
+    brief:
+      "Pumpkins take longer to ripen than carrots. Plant a pumpkin on each of the four tiles in row 0, then wait for each one and harvest it before moving East.",
+    starter: `fn main() {\n    // plant, wait until ready, harvest, move East\n}\n`,
+    hint: "Use a for loop of 4. Inside: plant(Entity::Pumpkin); then while !can_harvest() { wait(); } harvest(); then move_dir(Direction::East);",
+    solution: `fn main() {\n    for _ in 0..4 {\n        plant(Entity::Pumpkin);\n        while !can_harvest() {\n            wait();\n        }\n        harvest();\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      { text: "Harvest four pumpkins", check: (r) => ok(r) && r.farm.harvested === 4 },
+      { text: "Waited for the pumpkins to ripen", check: (r) => ok(r) && r.farm.stats.waits >= 4 * 6 - 4 },
+    ],
+  },
+  {
     id: "capstone",
     chapter: "Level 5 · Patterns",
     title: "Capstone: Full Field",
