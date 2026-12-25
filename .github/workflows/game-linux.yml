@@ -33,10 +33,22 @@ jobs:
           npx tsc --noEmit
           npx tsx tests/run.ts
           npx vite build
-      - name: Package for Linux (Pop!_OS / Ubuntu / Debian)
+      - name: Install packaging prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2t64 fakeroot dpkg-dev || sudo apt-get install -y libfuse2 fakeroot dpkg-dev
+      - name: Build .deb (Pop!_OS / Ubuntu / Debian)
         env:
           ELECTRON_BUILDER_CACHE: ${{ runner.temp }}/electron-builder-cache
-        run: npx electron-builder --linux --publish never
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --linux deb --publish never
+      - name: Build AppImage
+        env:
+          ELECTRON_BUILDER_CACHE: ${{ runner.temp }}/electron-builder-cache
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --linux AppImage --publish never
+      - name: List outputs
+        run: ls -lh release/
       - uses: actions/upload-artifact@v4
         with:
           name: rust-farm-linux
