@@ -29,6 +29,10 @@ jobs:
           cache: npm
           cache-dependency-path: game/package-lock.json
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install game dependencies
         run: npm ci
 
@@ -46,8 +50,8 @@ jobs:
       - name: Analyse the screens
         if: always()
         run: |
-          python3 -m pip install --quiet numpy pillow
-          python3 scripts/analyze_screens.py
+          python -m pip install --quiet numpy pillow
+          python scripts/analyze_screens.py
           if [ -f screens/problems.txt ]; then echo "--- render problems ---"; cat screens/problems.txt; fi
 
       - name: Upload screens and report
