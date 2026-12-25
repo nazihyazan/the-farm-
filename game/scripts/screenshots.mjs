@@ -36,11 +36,11 @@ try {
   await waitForServer(BASE);
   await mkdir(OUT, { recursive: true });
 
+  const problems = [];
   const browser = await chromium.launch({
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"],
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
-  const problems = [];
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   page.on("console", (m) => {
     if (m.type() === "error") problems.push(`console: ${m.text()}`);
@@ -48,17 +48,27 @@ try {
 
   for (const lesson of MAZES) {
     for (const season of SEASONS) {
-      await page.goto(`${BASE}?shot=${lesson}&season=${season}`);
-      await page.waitForSelector(".farm-3d canvas", { timeout: 60000 });
-      await sleep(2500); // let the camera settle and the final frame land
-      await page.locator(".board").screenshot({ path: `${OUT}/${lesson}-${season}.png` });
-      console.log(`saved ${lesson}-${season}.png`);
+      const name = `${lesson}-${season}`;
+      try {
+        await page.goto(`${BASE}?shot=${lesson}&season=${season}`, { waitUntil: "load" });
+        await page.waitForSelector(".farm-3d canvas", { timeout: 30000 });
+        await sleep(2500); // let the camera settle and the final frame land
+        await page.locator(".board").screenshot({ path: `${OUT}/${name}.png` });
+        console.log(`saved ${name}.png`);
+      } catch (err) {
+        // Keep going so the other shots and the diagnostics still get saved.
+        problems.push(`render failed for ${name}: ${String(err).split("\n")[0]}`);
+        console.log(`FAILED ${name}: ${String(err).split("\n")[0]}`);
+        await page.screenshot({ path: `${OUT}/debug-${name}.png` }).catch(() => {});
+        const text = await page.evaluate(() => document.body.innerText).catch(() => "(no page text)");
+        problems.push(`page text: ${text.slice(0, 300).replace(/\n/g, " | ")}`);
+      }
     }
   }
   await browser.close();
 
   await writeFile(`${OUT}/problems.txt`, problems.join("\n") + (problems.length ? "\n" : ""));
-  console.log(problems.length ? `${problems.length} browser problem(s) logged` : "no browser errors");
+  console.log(problems.length ? `${problems.length} problem(s) logged in ${OUT}/problems.txt` : "no problems");
 } finally {
   server.kill();
 }

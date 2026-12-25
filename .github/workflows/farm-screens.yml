@@ -44,9 +44,11 @@ jobs:
         run: node scripts/screenshots.mjs
 
       - name: Analyse the screens
+        if: always()
         run: |
           python3 -m pip install --quiet numpy pillow
           python3 scripts/analyze_screens.py
+          if [ -f screens/problems.txt ]; then echo "--- render problems ---"; cat screens/problems.txt; fi
 
       - name: Upload screens and report
         if: always()
