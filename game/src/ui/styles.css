@@ -270,3 +270,11 @@ button:active:not(:disabled) {
   transform: translateY(1px) scale(0.98);
   filter: brightness(1.1);
 }
+
+/* Screenshot mode (?shot=...): only the farm is visible. */
+.app.shot .dock,
+.app.shot .code-card,
+.app.shot .chip,
+.app.shot .toasts {
+  display: none;
+}

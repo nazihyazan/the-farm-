@@ -108,5 +108,16 @@ console.log("Achievements");
   check("no trophy when no lessons exist yet", !achievements(EMPTY_STATS).find((a) => a.id === "master-farmer")!.unlocked);
 }
 
+console.log("Mazes");
+{
+  const hedgeGround = [["Grassland", "Hedge"] as const];
+  const bump = run("fn main() {\n    move_dir(Direction::East);\n}\n", { width: 2, height: 1, ground: [[...hedgeGround[0]]] });
+  check("walking into a hedge fails", !bump.ok || !!bump.error, JSON.stringify(bump.error));
+  check("hedge bump explains the fix", /can_move/.test(bump.error?.message ?? ""), bump.error?.message ?? "");
+  const sense = run("fn main() {\n    if can_move(Direction::East) {\n        println!(\"open\");\n    } else {\n        println!(\"blocked\");\n    }\n}\n", { width: 2, height: 1, ground: [[...hedgeGround[0]]] });
+  check("can_move reports a hedge", sense.ok && sense.output[0] === "blocked", JSON.stringify(sense.output));
+  check("hedge message is friendly", funnyFor("a hedge is in the way: check can_move() before you move") !== undefined);
+}
+
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

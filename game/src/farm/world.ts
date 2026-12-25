@@ -2,7 +2,10 @@
 // world and records a frame, so the dashboard can replay what the code did.
 
 export type Direction = "North" | "East" | "South" | "West";
-export type GroundKind = "Grassland" | "Soil";
+export type GroundKind = "Grassland" | "Soil" | "Hedge";
+
+/** The look of a map. Changes colours only, never the rules. */
+export type Season = "spring" | "summer" | "autumn" | "winter";
 export type CropKind = "None" | "Grass" | "Carrot" | "Tomato" | "Sunflower" | "Pumpkin";
 
 export interface Crop {
@@ -30,6 +33,7 @@ export interface Frame {
 export interface Scenario {
   width: number;
   height: number;
+  season?: Season; // default summer
   start?: [number, number];
   ground?: GroundKind[][]; // rows of ground, default all Grassland
   crops?: { x: number; y: number; kind: Crop["kind"]; plantedAt?: number }[];
@@ -59,7 +63,7 @@ export class FarmError extends Error {}
 const ENUM_VARIANTS: Record<string, string[]> = {
   Direction: ["North", "East", "South", "West"],
   Entity: ["None", "Grass", "Carrot", "Tomato", "Sunflower", "Pumpkin"],
-  GroundType: ["Grassland", "Soil"],
+  GroundType: ["Grassland", "Soil", "Hedge"],
 };
 
 export function enumVariants(enumName: string): string[] | undefined {
@@ -125,13 +129,23 @@ export class Farm {
   }
 
   // ---- actions (advance time) ----
+  /** The tile one step in `dir` from the drone (the field wraps at its edges). */
+  private neighbour(dir: string): [number, number] {
+    if (dir === "North") return [this.x, (this.y - 1 + this.height) % this.height];
+    if (dir === "South") return [this.x, (this.y + 1) % this.height];
+    if (dir === "East") return [(this.x + 1) % this.width, this.y];
+    return [(this.x - 1 + this.width) % this.width, this.y];
+  }
+
   moveDir(d: EnumValue): void {
     const dir = d.variant;
     if (d.enumName !== "Direction") throw new FarmError("move_dir expects a Direction");
-    if (dir === "North") this.y = (this.y - 1 + this.height) % this.height;
-    else if (dir === "South") this.y = (this.y + 1) % this.height;
-    else if (dir === "East") this.x = (this.x + 1) % this.width;
-    else this.x = (this.x - 1 + this.width) % this.width;
+    const [nx, ny] = this.neighbour(dir);
+    if (this.ground[ny][nx] === "Hedge") {
+      throw new FarmError("a hedge is in the way: check can_move() before you move");
+    }
+    this.x = nx;
+    this.y = ny;
     this.stats.moves++;
     this.spend(`move ${dir}`);
   }
@@ -171,6 +185,12 @@ export class Farm {
   }
 
   // ---- sensors (free, no time) ----
+  /** Sensor: true when the next tile in `d` is open (not a hedge). */
+  canMove(d: EnumValue): boolean {
+    if (d.enumName !== "Direction") throw new FarmError("can_move expects a Direction");
+    const [nx, ny] = this.neighbour(d.variant);
+    return this.ground[ny][nx] !== "Hedge";
+  }
   canHarvest(): boolean {
     const [x, y] = this.idx();
     const c = this.crops[y][x];

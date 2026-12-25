@@ -1,7 +1,7 @@
 // The Rust trail: each lesson gives a brief, starter code, goals that are
 // checked against the real run, a hint, and a reference solution.
 import type { RunResult } from "../interpreter";
-import type { GroundKind, Scenario } from "../farm/world";
+import type { GroundKind, Scenario, Season } from "../farm/world";
 
 export interface Goal {
   text: string;
@@ -22,6 +22,40 @@ export interface Lesson {
 }
 
 const ok = (r: RunResult) => r.ok && !r.error;
+// Mazes are text grids: # is a hedge, S is the drone's start, E is the exit
+// (a ripe pumpkin marks it), anything else is open grass.
+const MAZE_SPRING = ["#######", "#S.#..#", "#.##.##", "#....E#", "#######"];
+const MAZE_SUMMER = ["#########", "#S..#...#", "#.###.###", "#.....#.#", "#.#####.#", "#......E#", "#########"];
+const MAZE_WINTER = ["#######", "#S....#", "#####.#", "#.....#", "#.#####", "#....E#", "#######"];
+
+function mazeScenario(rows: string[], season: Season): Scenario {
+  const ground: GroundKind[][] = rows.map((row) => [...row].map((c) => (c === "#" ? "Hedge" : "Grassland")));
+  const [sx, sy] = mazeCell(rows, "S");
+  const [ex, ey] = mazeCell(rows, "E");
+  return {
+    width: rows[0].length,
+    height: rows.length,
+    start: [sx, sy],
+    season,
+    ground,
+    crops: [{ x: ex, y: ey, kind: "Pumpkin" as const, plantedAt: -10 }],
+  };
+}
+
+function mazeCell(rows: string[], mark: string): [number, number] {
+  for (let y = 0; y < rows.length; y++) {
+    const x = rows[y].indexOf(mark);
+    if (x !== -1) return [x, y];
+  }
+  throw new Error(`maze has no ${mark}`);
+}
+
+const reachedExit = (r: RunResult, rows: string[]) => {
+  const [ex, ey] = mazeCell(rows, "E");
+  const last = r.frames[r.frames.length - 1];
+  return !!last && last.x === ex && last.y === ey;
+};
+
 const usesUserFn = (src: string) => /fn\s+(?!main\b)[a-z_]\w*\s*\(/.test(src);
 
 // Small field: 4 wide, 4 tall, all grassland, drone at the top-left corner.
@@ -368,6 +402,53 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "spring-maze",
+    chapter: "Level 5 · Patterns",
+    title: "Spring Hedge Maze",
+    concept: "A maze is a list of steps, planned before you type them",
+    brief:
+      "Dark green hedges block the way. Walk the drone from S to the pumpkin at E. Look at the map and plan the steps first: South, South, then East four times.",
+    starter: `fn main() {\n    // walk from S to the pumpkin, one move_dir per step\n}\n`,
+    hint: "Two moves South, then four moves East. Each move_dir(Direction::...) is one step.",
+    solution: `fn main() {\n${Array(2).fill("    move_dir(Direction::South);").join("\n")}\n${Array(4).fill("    move_dir(Direction::East);").join("\n")}\n}\n`,
+    scenario: mazeScenario(MAZE_SPRING, "spring"),
+    goals: [
+      { text: "Reach the pumpkin without bumping a hedge", check: (r, _s) => ok(r) && reachedExit(r, MAZE_SPRING) },
+    ],
+  },
+  {
+    id: "summer-maze",
+    chapter: "Level 5 · Patterns",
+    title: "Summer Hedge Maze",
+    concept: "if checks before you act: never walk into a wall",
+    brief:
+      "The maze is bigger now. Before every step, ask can_move(Direction::...) inside an if. Only move when the tile ahead is open. Reach the pumpkin at E.",
+    starter: `fn main() {\n    // for each step: if can_move(...) { move_dir(...); }\n}\n`,
+    hint: "if can_move(Direction::South) { move_dir(Direction::South); } is one safe step.",
+    solution: `fn main() {\n${Array(4).fill("    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }").join("\n")}\n${Array(6).fill("    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }").join("\n")}\n}\n`,
+    scenario: mazeScenario(MAZE_SUMMER, "summer"),
+    goals: [
+      { text: "Reach the pumpkin", check: (r) => ok(r) && reachedExit(r, MAZE_SUMMER) },
+      { text: "Checks each step with can_move()", check: (_r, s) => /can_move\(/.test(s) },
+    ],
+  },
+  {
+    id: "winter-maze",
+    chapter: "Level 5 · Patterns",
+    title: "Winter Hedge Maze",
+    concept: "while keeps running a corridor until a hedge stops it",
+    brief:
+      "Snow covers the paths. Each corridor ends at a hedge. Run each one with while can_move(Direction::...) { move_dir(...); }, turn, and keep going until you reach the pumpkin.",
+    starter: `fn main() {\n    // one while loop per corridor, five corridors in total\n}\n`,
+    hint: "The corridors are East, South, West, South, East. Each while stops at the hedge at its end.",
+    solution: `fn main() {\n    while can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    while can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n    while can_move(Direction::West) {\n        move_dir(Direction::West);\n    }\n    while can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n    while can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: mazeScenario(MAZE_WINTER, "winter"),
+    goals: [
+      { text: "Reach the pumpkin", check: (r) => ok(r) && reachedExit(r, MAZE_WINTER) },
+      { text: "Uses while with can_move()", check: (_r, s) => /while\s+can_move\(/.test(s) },
+    ],
+  },
+  {
     id: "pumpkin-patch",
     chapter: "Level 5 · Patterns",
     title: "Pumpkin Patch",
@@ -377,7 +458,7 @@ export const LESSONS: Lesson[] = [
     starter: `fn main() {\n    // plant, wait until ready, harvest, move East\n}\n`,
     hint: "Use a for loop of 4. Inside: plant(Entity::Pumpkin); then while !can_harvest() { wait(); } harvest(); then move_dir(Direction::East);",
     solution: `fn main() {\n    for _ in 0..4 {\n        plant(Entity::Pumpkin);\n        while !can_harvest() {\n            wait();\n        }\n        harvest();\n        move_dir(Direction::East);\n    }\n}\n`,
-    scenario: { ...FIELD, ground: [soilRow(4)] },
+    scenario: { ...FIELD, ground: [soilRow(4)], season: "autumn" },
     goals: [
       { text: "Harvest four pumpkins", check: (r) => ok(r) && r.farm.harvested === 4 },
       { text: "Waited for the pumpkins to ripen", check: (r) => ok(r) && r.farm.stats.waits >= 4 * 6 - 4 },

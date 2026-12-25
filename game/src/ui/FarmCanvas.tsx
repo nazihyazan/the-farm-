@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Crop, Frame } from "../farm/world";
+import type { Crop, Frame, GroundKind, Season } from "../farm/world";
 import { RIPEN_TICKS } from "../farm/world";
 import type { HatId } from "../farm/messages";
 
@@ -14,6 +14,7 @@ interface Props {
   frameMs: number;
   bubble?: string;
   hats: HatId[];
+  season?: Season;
 }
 
 type Kind = Crop["kind"];
@@ -33,8 +34,30 @@ interface Board {
   crops: (CropView | null)[];
   soilMats: THREE.Material[];
   grassMats: THREE.Material[];
+  hedgeMats: THREE.Material[];
   group: THREE.Group;
 }
+
+// Colours for each season. Only the look changes; the rules are the same.
+interface Palette {
+  grassTop: number;
+  grassSide: number;
+  soilTop: number;
+  soilSide: number;
+  hedgeTop: number;
+  hedgeSide: number;
+  sky: number;
+  ground: number;
+  sun: number;
+  sunPower: number;
+}
+
+const PALETTES: Record<Season, Palette> = {
+  spring: { grassTop: 0x9ede6e, grassSide: 0x5f9e3f, soilTop: 0x8a5a33, soilSide: 0x55351d, hedgeTop: 0x6fd06a, hedgeSide: 0x3a8a3e, sky: 0xe8fbff, ground: 0x4a3a20, sun: 0xfff4d6, sunPower: 1.7 },
+  summer: { grassTop: 0x5aa64c, grassSide: 0x34642c, soilTop: 0x7a4f2c, soilSide: 0x4a2e18, hedgeTop: 0x2f7d32, hedgeSide: 0x1b4d1f, sky: 0xdfeeff, ground: 0x3a2a18, sun: 0xfff1d6, sunPower: 1.6 },
+  autumn: { grassTop: 0xb99a3e, grassSide: 0x6e5a22, soilTop: 0x6e4424, soilSide: 0x432813, hedgeTop: 0xc4592c, hedgeSide: 0x7a2e16, sky: 0xffe2bd, ground: 0x3d2a14, sun: 0xffd08a, sunPower: 1.5 },
+  winter: { grassTop: 0xeef6fa, grassSide: 0xa9bccb, soilTop: 0x6b5a4c, soilSide: 0x40352b, hedgeTop: 0xf6fcff, hedgeSide: 0x2f5f4a, sky: 0xcfe6ff, ground: 0x6d7d8c, sun: 0xdfeeff, sunPower: 1.2 },
+};
 
 const MAX_PARTICLES = 260;
 
@@ -55,6 +78,8 @@ interface Fx {
 
 interface World {
   renderer: THREE.WebGLRenderer;
+  hemi: THREE.HemisphereLight;
+  sun: THREE.DirectionalLight;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
@@ -81,11 +106,11 @@ const worldZ = (y: number, h: number) => y - (h - 1) / 2;
 
 // The farm is a real 3D scene: tiles with thickness, crops that grow, a drone
 // that glides and hops, particles and a "+1". The camera orbits with the mouse.
-export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats }: Props) {
+export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats, season = "summer" }: Props) {
   const mount = useRef<HTMLDivElement>(null);
   const bubbleEl = useRef<HTMLDivElement>(null);
-  const latest = useRef({ width, height, frames, frameIndex, frameMs, hats });
-  latest.current = { width, height, frames, frameIndex, frameMs, hats };
+  const latest = useRef({ width, height, frames, frameIndex, frameMs, hats, season });
+  latest.current = { width, height, frames, frameIndex, frameMs, hats, season };
   const world = useRef<World | null>(null);
 
   // Mount the 3D world once.
@@ -111,7 +136,7 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const s = latest.current;
-      syncBoard(w, s.width, s.height, s.frames, s.frameIndex, s.frameMs, now);
+      syncBoard(w, s.width, s.height, s.frames, s.frameIndex, s.frameMs, now, s.season);
       syncHats(w, s.hats);
       updateDrone(w, s, now, dt);
       updateFx(w.fx, dt);
@@ -171,7 +196,8 @@ function createWorld(el: HTMLDivElement): World {
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
   camera.position.set(0, 7.5, 7);
 
-  scene.add(new THREE.HemisphereLight(0xdfeeff, 0x3a2a18, 1.0));
+  const hemi = new THREE.HemisphereLight(0xdfeeff, 0x3a2a18, 1.0);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1d6, 1.6);
   sun.position.set(4, 9, 5);
   sun.castShadow = true;
@@ -240,6 +266,8 @@ function createWorld(el: HTMLDivElement): World {
 
   return {
     renderer,
+    hemi,
+    sun,
     scene,
     camera,
     controls,
@@ -319,21 +347,28 @@ function tileMaterials(top: number, side: number): THREE.MeshStandardMaterial[] 
   return [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
 }
 
-function buildBoard(w: World, width: number, height: number) {
+function buildBoard(w: World, width: number, height: number, ground: GroundKind[], season: Season) {
+  const p = PALETTES[season];
+  w.hemi.color.setHex(p.sky);
+  w.hemi.groundColor.setHex(p.ground);
+  w.sun.color.setHex(p.sun);
+  w.sun.intensity = p.sunPower;
   if (w.board) {
     w.scene.remove(w.board.group);
     w.board.group.traverse((o) => {
       if (o instanceof THREE.Mesh) o.geometry.dispose();
     });
-    [...w.board.soilMats, ...w.board.grassMats].forEach((m) => {
+    [...w.board.soilMats, ...w.board.grassMats, ...w.board.hedgeMats].forEach((m) => {
       (m as THREE.Material).dispose();
     });
     w.board.crops.forEach((c) => c && disposeCrop(c));
   }
   const group = new THREE.Group();
   const tileGeo = new THREE.BoxGeometry(0.94, 0.3, 0.94);
-  const soilMats = tileMaterials(0x7a4f2c, 0x4a2e18);
-  const grassMats = tileMaterials(0x5aa64c, 0x34642c);
+  const soilMats = tileMaterials(p.soilTop, p.soilSide);
+  const grassMats = tileMaterials(p.grassTop, p.grassSide);
+  const hedgeMats = tileMaterials(p.hedgeTop, p.hedgeSide);
+  const hedgeGeo = new THREE.BoxGeometry(0.9, 0.8, 0.9);
   const tiles: THREE.Mesh[] = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -346,8 +381,19 @@ function buildBoard(w: World, width: number, height: number) {
       tiles.push(tile);
     }
   }
+  // Hedges are tall blocks standing on their tile. They never change during a run.
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (ground[y * width + x] !== "Hedge") continue;
+      const hedge = new THREE.Mesh(hedgeGeo, hedgeMats);
+      hedge.position.set(worldX(x, width), 0.4, worldZ(y, height));
+      hedge.castShadow = true;
+      hedge.receiveShadow = true;
+      group.add(hedge);
+    }
+  }
   w.scene.add(group);
-  w.board = { w: width, h: height, tiles, crops: new Array(width * height).fill(null), soilMats, grassMats, group };
+  w.board = { w: width, h: height, tiles, crops: new Array(width * height).fill(null), soilMats, grassMats, hedgeMats, group };
 
   // Frame the whole board in view.
   const dist = Math.max(width, height) * 1.05 + 3.2;
@@ -480,10 +526,14 @@ function syncBoard(
   frameIndex: number,
   frameMs: number,
   now: number,
+  season: Season,
 ) {
-  const key = `${width}x${height}`;
+  // The hedge layout comes from the first frame, which holds the scenario's ground.
+  const ground = frames[0]?.ground ?? [];
+  const hedges = ground.map((g) => (g === "Hedge" ? "#" : ".")).join("");
+  const key = `${width}x${height}:${season}:${hedges}`;
   if (!w.board || w.boardKey !== key) {
-    buildBoard(w, width, height);
+    buildBoard(w, width, height, ground, season);
     w.boardKey = key;
   }
   const board = w.board!;

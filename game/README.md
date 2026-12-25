@@ -81,3 +81,17 @@ at the start), `goals` (checked against the real run), a `hint`, and a `solution
 2. Create the app in the Steamworks partner portal and upload the platform depots with SteamCMD.
 3. Optional: add Steamworks achievements through `steamworks.js` in `electron/main.cjs`.
 4. Replace the placeholder `appId` (`com.example.rustfarm`) and the icon in `package.json` before release.
+
+## Maze lessons and seasons
+
+Three maze lessons use hedges (`#` in the map text). A hedge blocks the drone: call `can_move(Direction::...)` before you step. Each map has a season: spring, summer, autumn or winter. A season only changes colours.
+
+To render every maze in every season (also run in GitHub Actions as "Farm screens"):
+
+```sh
+cd game
+npm ci && npx vite build
+npm install --no-save playwright@1.47.2 && npx playwright install chromium
+node scripts/screenshots.mjs
+python3 scripts/analyze_screens.py   # writes screens/report.md
+```

@@ -87,6 +87,8 @@ export function evaluate(program: Program, farm: Farm, output: string[]): void {
           return "unit";
         case "can_harvest":
           return farm.canHarvest();
+        case "can_move":
+          return farm.canMove(args[0] as EnumValue);
         case "get_pos_x":
           return farm.posX();
         case "get_pos_y":

@@ -4,7 +4,7 @@ import type { Feature, Locks } from "../interpreter/features";
 import { LESSONS, FEATURE_UNLOCK_LESSON, type Lesson } from "../lessons/lessons";
 import { HATS, funnyFor, type HatId } from "../farm/messages";
 import { EMPTY_STATS, achievements, type PlayStats } from "../farm/achievements";
-import type { Frame } from "../farm/world";
+import type { Frame, Season } from "../farm/world";
 import { Editor } from "./Editor";
 import { FarmCanvas } from "./FarmCanvas";
 import { sfx, isMuted, setMuted } from "./sound";
@@ -45,14 +45,26 @@ function load<T>(key: string, fallback: T): T {
   }
 }
 
+// Screenshot mode, used by the CI render job: ?shot=<lesson id>&season=<season>
+// shows that lesson's solution, finished, with no panels or code.
+const SHOT_PARAMS = typeof window === "undefined" ? null : new URLSearchParams(window.location.search);
+const SHOT_LESSON = SHOT_PARAMS?.get("shot") ?? null;
+const SHOT_SEASON = (SHOT_PARAMS?.get("season") ?? null) as Season | null;
+
 export function App() {
   const [done, setDone] = useState<string[]>(() => load(DONE_KEY, []));
   const [index, setIndex] = useState(() => {
+    if (SHOT_LESSON) {
+      const i = LESSONS.findIndex((l) => l.id === SHOT_LESSON);
+      if (i !== -1) return i;
+    }
     const open = LESSONS.findIndex((l) => !done.includes(l.id));
     return open === -1 ? 0 : open;
   });
   const lesson = LESSONS[index];
-  const [codes, setCodes] = useState<Record<string, string>>(() => load(CODE_KEY, {}));
+  const [codes, setCodes] = useState<Record<string, string>>(() =>
+    SHOT_LESSON ? {} : load(CODE_KEY, {}),
+  );
   const [earned, setEarned] = useState<HatId[]>(() => load(HATS_KEY, []));
   const [live, setLive] = useState(true);
   const [result, setResult] = useState<RunResult | null>(null);
@@ -64,7 +76,8 @@ export function App() {
   const [stats, setStats] = useState<PlayStats>(() => ({ ...EMPTY_STATS, ...load<Partial<PlayStats>>(STATS_KEY, {}) }));
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const code = codes[lesson.id] ?? lesson.starter;
+  const code = codes[lesson.id] ?? (SHOT_LESSON ? lesson.solution : lesson.starter);
+  const season: Season = (SHOT_SEASON ?? lesson.scenario.season ?? "summer") as Season;
   const setCode = (value: string) => setCodes((c) => ({ ...c, [lesson.id]: value }));
 
   // Features that are still locked, with the lesson that unlocks each one.
@@ -96,8 +109,9 @@ export function App() {
         return next;
       });
     }
-    setFrameIndex(0);
-    setPlaying(r.ok && r.frames.length > 1);
+    // Screenshot mode jumps straight to the final frame.
+    setFrameIndex(SHOT_LESSON ? Math.max(0, r.frames.length - 1) : 0);
+    setPlaying(!SHOT_LESSON && r.ok && r.frames.length > 1);
     if (withSound && (!r.ok || r.error)) sfx.error();
   };
 
@@ -257,7 +271,7 @@ export function App() {
   const level = lesson.chapter.split(" · ")[0];
 
   return (
-    <div className="app">
+    <div className={`app ${SHOT_LESSON ? "shot" : ""}`}>
       <div className="chip">
         {level} · {lesson.title} <span className="count">{index + 1}/{LESSONS.length}</span>
       </div>
@@ -298,6 +312,7 @@ export function App() {
                 frameMs={320 / speed}
                 bubble={bubble}
                 hats={earned}
+                season={season}
               />
             </div>
           </div>

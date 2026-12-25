@@ -7,6 +7,7 @@ const RULES: [RegExp, string][] = [
   [/cannot till a tile/, "Never plow over a crop. Be gentle."],
   [/divide by zero/, "Dividing by zero. The universe has notes."],
   [/ran for too long/, "Going in circles. Literally."],
+  [/hedge is in the way/, "Ouch. That hedge has opinions. Ask can_move() first."],
   [/shift is over/, "The shift bell rang. The drone has clocked out."],
 ];
 
