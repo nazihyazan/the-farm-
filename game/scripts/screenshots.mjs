@@ -46,6 +46,16 @@ try {
     if (m.type() === "error") problems.push(`console: ${m.text()}`);
   });
 
+  // Tell the log whether this browser can draw 3D at all, before any shot.
+  await page.goto(BASE, { waitUntil: "load" });
+  const webgl = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2") || c.getContext("webgl");
+    return gl ? `webgl ok (${gl.getParameter(gl.VERSION)})` : "NO WebGL in this browser";
+  });
+  console.log(webgl);
+  problems.push(webgl);
+
   for (const lesson of MAZES) {
     for (const season of SEASONS) {
       const name = `${lesson}-${season}`;
@@ -68,7 +78,7 @@ try {
   await browser.close();
 
   await writeFile(`${OUT}/problems.txt`, problems.join("\n") + (problems.length ? "\n" : ""));
-  console.log(problems.length ? `${problems.length} problem(s) logged in ${OUT}/problems.txt` : "no problems");
+  console.log(problems.length ? `${problems.length} problem(s):\n${problems.join("\n")}` : "no problems");
 } finally {
   server.kill();
 }
