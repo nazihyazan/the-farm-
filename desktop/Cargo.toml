@@ -1,0 +1,13 @@
+[package]
+name = "farm_desktop"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "farm_desktop"
+path = "src/main.rs"
+
+[dependencies]
+farm_server = { path = "../server" }
+tao = "0.38"
+wry = "0.58"

@@ -1,0 +1,12 @@
+/* ==========================================================================
+   The Farmer Was Rewritten — Rust Edition
+   Entry stylesheet. Tokens, base shell, and per-surface partials.
+   ========================================================================== */
+
+@import './styles/base.css';
+@import './styles/studio.css';
+@import './styles/farm.css';
+@import './styles/sidebar.css';
+@import './styles/overlays.css';
+@import './styles/academy.css';
+@import './styles/ref-theme.css';

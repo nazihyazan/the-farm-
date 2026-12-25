@@ -1,0 +1,20 @@
+# Rust build artifacts
+/target/
+
+# Compiled-program cache and temporary run files
+/.farm-cache/
+
+# Frontend dependencies and build output (rebuilt by start.sh / desktop.sh)
+/web/node_modules/
+/web/dist/
+/web/tsconfig.tsbuildinfo
+
+# Local reference media and generated source bundles
+/ref/
+/astra-bundle.txt
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.log

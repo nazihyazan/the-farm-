@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=The Farmer Was Rewritten
+GenericName=Rust Programming Game
+Comment=Program a floating low-poly farm in real Rust and climb the Rust Trail Academy
+Exec=sh -c 'cd "$(dirname "%k")" && exec ./desktop.sh'
+Icon=farm-rewritten
+Terminal=false
+Categories=Game;Education;Programming;
+Keywords=Rust;Programming;Game;Farm;Academy;
+StartupWMClass=farm_desktop
