@@ -1,0 +1,23 @@
+[package]
+name = "rust-farm"
+version = "1.0.0"
+edition = "2021"
+description = "Learn Rust step by step by programming a farm drone."
+license = "MIT"
+
+# This crate is its own workspace, so it does not join the repository's root workspace.
+[workspace]
+
+[lib]
+name = "rust_farm"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rust-farm"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.29"
+
+[profile.release]
+opt-level = 3

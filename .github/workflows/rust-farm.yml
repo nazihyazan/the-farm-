@@ -1,0 +1,76 @@
+name: Rust Farm
+
+on:
+  push:
+    paths:
+      - "rust-farm/**"
+      - ".github/workflows/rust-farm.yml"
+  pull_request:
+    paths:
+      - "rust-farm/**"
+      - ".github/workflows/rust-farm.yml"
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: rust-farm
+
+jobs:
+  test:
+    name: Test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-farm
+      - name: Run tests
+        run: cargo test --release
+
+  build:
+    name: Build ${{ matrix.os }}
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: rust-farm-linux
+            binary: rust-farm
+          - os: windows-latest
+            artifact: rust-farm-windows
+            binary: rust-farm.exe
+          - os: macos-latest
+            artifact: rust-farm-macos
+            binary: rust-farm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-farm
+      - name: Build release binary
+        run: cargo build --release --bin rust-farm
+      - name: Stage artifact
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/release/${{ matrix.binary }}" dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: rust-farm/dist/*
+          if-no-files-found: error

@@ -23,3 +23,6 @@ Thumbs.db
 /game/node_modules/
 /game/dist/
 /game/release/
+
+# Rust Farm desktop game (rust-farm/)
+/rust-farm/target/
