@@ -4,6 +4,8 @@ import { resolve, Diagnostic } from "./resolver";
 import { evaluate, RuntimeError } from "./evaluator";
 import { Farm, Frame, Scenario } from "../farm/world";
 import { SyntaxError_ } from "./lexer";
+import { findLockedFeature, FEATURE_MESSAGE, Locks } from "./features";
+import type { Program } from "./ast";
 
 export type { Diagnostic } from "./resolver";
 
@@ -12,10 +14,26 @@ export interface CompileResult {
   diagnostics: Diagnostic[];
 }
 
-export function compile(source: string): CompileResult {
+/** Returns a compile error when the program uses a locked feature. */
+function lockDiagnostic(program: Program, locks: Locks): Diagnostic[] {
+  const hit = findLockedFeature(program, locks);
+  if (!hit) return [];
+  return [
+    {
+      level: "error",
+      code: "LOCK",
+      message: FEATURE_MESSAGE[hit.feature],
+      line: hit.line,
+      col: hit.col,
+      help: locks[hit.feature],
+    },
+  ];
+}
+
+export function compile(source: string, locks: Locks = {}): CompileResult {
   try {
     const program = parse(source);
-    const diagnostics = resolve(program);
+    const diagnostics = [...lockDiagnostic(program, locks), ...resolve(program)];
     return { ok: !diagnostics.some((d) => d.level === "error"), diagnostics };
   } catch (e) {
     if (e instanceof SyntaxError_) {
@@ -36,7 +54,7 @@ export interface RunResult extends CompileResult {
   farm: Farm;
 }
 
-export function run(source: string, scenario: Scenario): RunResult {
+export function run(source: string, scenario: Scenario, locks: Locks = {}): RunResult {
   const farm = new Farm(scenario);
   let program;
   try {
@@ -53,7 +71,7 @@ export function run(source: string, scenario: Scenario): RunResult {
     }
     throw e;
   }
-  const diagnostics = resolve(program);
+  const diagnostics = [...lockDiagnostic(program, locks), ...resolve(program)];
   if (diagnostics.some((d) => d.level === "error")) {
     return { ok: false, diagnostics, output: [], frames: farm.frames, farm };
   }

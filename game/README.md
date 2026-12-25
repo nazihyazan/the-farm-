@@ -9,6 +9,14 @@ farm on the right reacts instantly to what your code does.
 - **Goals.** Each lesson checks what your program actually did; a lesson completes when all goals pass.
 - **Offline.** No server, no account, no network needed.
 
+## Feel
+
+- **Workbench layout:** code on the left, the farm on the right, the drone's current line highlighted in the editor.
+- **Drone on a canvas:** it glides between tiles, flips a crop when it harvests, and shows a speech bubble for mistakes ("Not ripe. Staring won't help.").
+- **Live preview** runs your code while you type. Switch it off and press **Run** instead.
+- **Locked features:** `loop`/`for`/`while`, `if` and `fn` unlock as you finish lessons (see `FEATURE_UNLOCK_LESSON` in `src/lessons/lessons.ts`). Using a locked feature gives a compile error that says what to finish.
+- **Hats** are earned by play and worn by the drone: harvest your first crop (Top Hat), your first carrot (Chef Hat), finish six lessons (Straw Hat).
+
 ## What runs the code
 
 The game ships its own interpreter for a Rust subset (`src/interpreter/`):

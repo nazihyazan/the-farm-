@@ -219,3 +219,10 @@ export const LESSONS: Lesson[] = [
     ],
   },
 ];
+
+// Which lesson unlocks each feature. Finish the lesson to use the feature.
+export const FEATURE_UNLOCK_LESSON: Record<"loops" | "conditions" | "functions", string> = {
+  loops: "variables",
+  conditions: "for-walk",
+  functions: "if-ground",
+};

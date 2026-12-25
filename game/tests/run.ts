@@ -1,6 +1,7 @@
 // Verifies the interpreter, the compile checks and every lesson's solution.
 import { compile, run } from "../src/interpreter";
 import { LESSONS } from "../src/lessons/lessons";
+import { funnyFor } from "../src/farm/messages";
 
 let failures = 0;
 const check = (name: string, cond: boolean, detail = "") => {
@@ -18,6 +19,20 @@ for (const l of LESSONS) {
   const goalsOk = l.goals.every((g) => g.check(r, l.solution));
   const failed = l.goals.filter((g) => !g.check(r, l.solution)).map((g) => g.text);
   check(`${l.id}: solution compiles and passes goals`, r.ok && !r.error && goalsOk, `${detail} ${failed.join(", ")}`);
+}
+
+console.log("Progression locks");
+{
+  const { FEATURE_UNLOCK_LESSON } = await import("../src/lessons/lessons");
+  for (let i = 0; i < LESSONS.length; i++) {
+    const done = LESSONS.slice(0, i).map((l) => l.id);
+    const locks: Record<string, string> = {};
+    for (const [f, id] of Object.entries(FEATURE_UNLOCK_LESSON)) {
+      if (!done.includes(id)) locks[f] = "locked";
+    }
+    const r = run(LESSONS[i].solution, LESSONS[i].scenario, locks as never);
+    check(`${LESSONS[i].id}: solution works with the locks at its position`, r.ok && !r.error, JSON.stringify(r.diagnostics));
+  }
 }
 
 console.log("Compile errors");
@@ -58,6 +73,22 @@ check("break and continue", out('fn main() { let mut s = 0; for i in 0..10 { if 
 check("inclusive range", out("fn main() { for i in 1..=3 { println!(\"{}\", i); } }").output.join(",") === "1,2,3");
 check("recursion", out("fn fact(n: i32) -> i32 { if n <= 1 { return 1; } n * fact(n - 1) } fn main() { println!(\"{}\", fact(5)); }").output[0] === "120");
 check("escaped braces", out('fn main() { println!("{{ok}} {}", 1); }').output[0] === "{ok} 1");
+
+console.log("Locked features");
+const lockedRun = (src: string, locks: Record<string, string>) =>
+  run(src, { width: 4, height: 4 }, locks as never);
+const loopSrc = "fn main() {\n    for _ in 0..2 {\n        move_dir(Direction::East);\n    }\n}\n";
+const lockedLoop = lockedRun(loopSrc, { loops: 'Finish "Counting Steps" to unlock loops.' });
+check("loops blocked while locked", !lockedLoop.ok && lockedLoop.diagnostics[0]?.code === "LOCK", JSON.stringify(lockedLoop.diagnostics));
+check("lock points at the loop line", lockedLoop.diagnostics[0]?.line === 2, String(lockedLoop.diagnostics[0]?.line));
+check("loops allowed when unlocked", lockedRun(loopSrc, {}).ok);
+check("lock does not block other features", lockedRun("fn main() {\n    move_dir(Direction::East);\n}", { loops: "x" }).ok);
+check("function lock blocks helpers", !lockedRun("fn helper() {}\nfn main() {}", { functions: "x" }).ok);
+check("main alone is never a function lock", lockedRun("fn main() {}", { functions: "x" }).ok);
+
+console.log("Funny messages");
+check("not ripe", funnyFor("the crop is not ripe yet: check can_harvest() first") === "Not ripe. Staring won't help.");
+check("unknown error falls through", funnyFor("something else") === undefined);
 
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);
