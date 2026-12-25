@@ -37,16 +37,34 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libfuse2t64 fakeroot dpkg-dev || sudo apt-get install -y libfuse2 fakeroot dpkg-dev
+      - name: Diagnostics
+        run: |
+          node -v
+          npm -v
+          npx electron-builder --version
+          node -e "console.log('electron', require('electron/package.json').version)"
+          ls -la node_modules/electron | head -20
+          ls -la dist | head -20
       - name: Build .deb (Pop!_OS / Ubuntu / Debian)
         env:
           ELECTRON_BUILDER_CACHE: ${{ runner.temp }}/electron-builder-cache
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npx electron-builder --linux deb --publish never
+          DEBUG: "electron-builder*"
+        run: |
+          set -o pipefail
+          npx electron-builder --linux deb --publish never 2>&1 | tee deb-build.log
       - name: Build AppImage
         env:
           ELECTRON_BUILDER_CACHE: ${{ runner.temp }}/electron-builder-cache
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npx electron-builder --linux AppImage --publish never
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: game/*.log
+          if-no-files-found: ignore
       - name: List outputs
         run: ls -lh release/
       - uses: actions/upload-artifact@v4
