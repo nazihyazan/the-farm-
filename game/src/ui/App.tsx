@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { run, type RunResult, type Diagnostic } from "../interpreter";
 import type { Feature, Locks } from "../interpreter/features";
 import { LESSONS, FEATURE_UNLOCK_LESSON, type Lesson } from "../lessons/lessons";
@@ -52,7 +51,6 @@ export function App() {
   const [speed, setSpeed] = useState(1);
   const [panel, setPanel] = useState<PanelId | null>(null);
   const [muted, setMutedState] = useState(isMuted());
-  const boardRef = useRef<HTMLDivElement>(null);
 
   const code = codes[lesson.id] ?? lesson.starter;
   const setCode = (value: string) => setCodes((c) => ({ ...c, [lesson.id]: value }));
@@ -185,19 +183,6 @@ export function App() {
     setPanel(null);
   };
 
-  // The board tilts toward the mouse, like a floating table you can look at.
-  const tiltTo = (e: ReactMouseEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - 0.5;
-    const y = (e.clientY - r.top) / r.height - 0.5;
-    e.currentTarget.style.setProperty("--ry", `${(x * 16).toFixed(2)}deg`);
-    e.currentTarget.style.setProperty("--rx", `${(34 - y * 14).toFixed(2)}deg`);
-  };
-  const tiltReset = (e: ReactMouseEvent<HTMLDivElement>) => {
-    e.currentTarget.style.setProperty("--ry", "0deg");
-    e.currentTarget.style.setProperty("--rx", "34deg");
-  };
-
   const codeState = complete ? "won" : errorDiags.length ? "bad" : result?.ok ? "good" : "";
   const level = lesson.chapter.split(" · ")[0];
 
@@ -232,9 +217,9 @@ export function App() {
           </div>
         </section>
 
-        <div className="board-stage" onMouseMove={tiltTo} onMouseLeave={tiltReset}>
+        <div className="board-stage">
           <div className="board-float">
-            <div className="board" ref={boardRef}>
+            <div className="board">
               <FarmCanvas
                 width={lesson.scenario.width}
                 height={lesson.scenario.height}

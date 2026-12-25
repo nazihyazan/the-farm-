@@ -97,20 +97,25 @@ button.run:hover:not(:disabled) { background: #37924f; }
 
 /* ---- 3D board ---- */
 .board-stage {
-  position: relative; display: flex; align-items: center; justify-content: center;
-  perspective: 1400px; min-width: 0;
-  --rx: 34deg; --ry: 0deg;
+  position: relative; display: flex; align-items: center; justify-content: center; min-width: 0;
 }
 .board-float { animation: float 6s ease-in-out infinite; width: 100%; display: flex; justify-content: center; }
 .board {
   width: min(100%, 720px); padding: 18px; border-radius: 26px;
   background: linear-gradient(160deg, #4a3322, #2b1d13);
   box-shadow: inset 0 2px 0 rgba(255,255,255,.08), inset 0 -10px 24px rgba(0,0,0,.4), 0 2px 0 #1a120b, 0 40px 60px rgba(0,0,0,.55), 0 80px 120px rgba(0,0,0,.35);
-  transform: rotateX(var(--rx)) rotateY(var(--ry));
-  transform-style: preserve-3d;
-  transition: transform .3s ease-out;
 }
-.farm-canvas { width: 100%; height: min(62vh, 640px); display: block; border-radius: 14px; background: #1b2a1a; }
+.farm-3d { position: relative; width: 100%; height: min(62vh, 640px); border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at 50% 35%, #2b3d2a, #172216 70%); }
+.farm-3d canvas { display: block; width: 100%; height: 100%; }
+.bubble3d {
+  position: absolute; left: 0; top: 0; z-index: 2; max-width: 300px; padding: 8px 12px; border-radius: 10px;
+  background: rgba(244, 241, 232, .97); border: 2px solid #e0b04f; color: #1d232b; font-size: 14px; font-weight: 600;
+  line-height: 1.35; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.35); white-space: normal;
+}
+.bubble3d::after {
+  content: ""; position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%);
+  border: 8px solid transparent; border-top-color: #e0b04f; border-bottom: 0;
+}
 @keyframes float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-14px); }

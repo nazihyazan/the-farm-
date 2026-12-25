@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Crop, Frame } from "../farm/world";
 import { RIPEN_TICKS } from "../farm/world";
 import type { HatId } from "../farm/messages";
@@ -14,398 +16,627 @@ interface Props {
   hats: HatId[];
 }
 
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  max: number;
-  kind: "dust" | "spark" | "seed" | "text";
-  size: number;
-  text?: string;
+type Kind = Crop["kind"];
+
+interface CropView {
+  kind: Kind;
+  group: THREE.Group;
+  ring: THREE.Mesh;
+  rootMat?: THREE.MeshStandardMaterial;
+  disposables: { dispose(): void }[];
 }
 
-const HAT_EMOJI: Record<HatId, string> = { top: "🎩", chef: "👨‍🍳", straw: "👒" };
-const SOIL_TOP = "#7a4f2c";
-const SOIL_SIDE = "#4a2e18";
-const GRASS_TOP = "#5aa64c";
-const GRASS_SIDE = "#34642c";
+interface Board {
+  w: number;
+  h: number;
+  tiles: THREE.Mesh[];
+  crops: (CropView | null)[];
+  soilMats: THREE.Material[];
+  grassMats: THREE.Material[];
+  group: THREE.Group;
+}
+
+const MAX_PARTICLES = 260;
+
+interface Fx {
+  points: THREE.Points;
+  pos: Float32Array;
+  col: Float32Array;
+  vel: Float32Array;
+  life: Float32Array;
+  max: Float32Array;
+  base: Float32Array;
+  posAttr: THREE.BufferAttribute;
+  colAttr: THREE.BufferAttribute;
+  plus: THREE.Sprite;
+  plusMat: THREE.SpriteMaterial;
+  plusLife: number;
+}
+
+interface World {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  board: Board | null;
+  boardKey: string;
+  drone: THREE.Group;
+  rotors: THREE.Mesh[];
+  rotorAngle: number;
+  shadow: THREE.Mesh;
+  hatGroup: THREE.Group;
+  hatKey: string;
+  fx: Fx;
+  /** When the current frame started; the glide runs from here over frameMs. */
+  changedAt: number;
+  dispose: () => void;
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const hash = (x: number, y: number) => {
-  const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return v - Math.floor(v);
-};
 
-// The farm is drawn as a 3D board: each tile has a top face and a thick side,
-// and the whole canvas is tilted in CSS. The drone glides, hops and tilts.
+// Board coordinates: tile (0,0) is at the back-left. The board is centred on the origin.
+const worldX = (x: number, w: number) => x - (w - 1) / 2;
+const worldZ = (y: number, h: number) => y - (h - 1) / 2;
+
+// The farm is a real 3D scene: tiles with thickness, crops that grow, a drone
+// that glides and hops, particles and a "+1". The camera orbits with the mouse.
 export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats }: Props) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const latest = useRef({ width, height, frames, frameIndex, frameMs, bubble, hats });
-  latest.current = { width, height, frames, frameIndex, frameMs, bubble, hats };
-  const changedAt = useRef(performance.now());
-  const particles = useRef<Particle[]>([]);
-  const viewSize = useRef({ w: 0, h: 0 });
+  const mount = useRef<HTMLDivElement>(null);
+  const bubbleEl = useRef<HTMLDivElement>(null);
+  const latest = useRef({ width, height, frames, frameIndex, frameMs, hats });
+  latest.current = { width, height, frames, frameIndex, frameMs, hats };
+  const world = useRef<World | null>(null);
 
-  // Each new step restarts the glide and throws effects (dust, sparks, +1).
+  // Mount the 3D world once.
   useEffect(() => {
-    changedAt.current = performance.now();
-    spawnEffects(latest.current, particles.current, viewSize.current);
-  }, [frameIndex, frames]);
-
-  useEffect(() => {
-    const c = canvas.current!;
-    const ctx = c.getContext("2d")!;
+    const el = mount.current!;
+    const w = createWorld(el);
+    world.current = w;
     let raf = 0;
     let last = performance.now();
+
     const resize = () => {
-      const r = c.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      c.width = Math.max(1, Math.round(r.width * dpr));
-      c.height = Math.max(1, Math.round(r.height * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const cw = Math.max(1, el.clientWidth);
+      const ch = Math.max(1, el.clientHeight);
+      w.renderer.setSize(cw, ch, false);
+      w.camera.aspect = cw / ch;
+      w.camera.updateProjectionMatrix();
     };
     resize();
     const ro = new ResizeObserver(resize);
-    ro.observe(c);
+    ro.observe(el);
 
-    const draw = (now: number) => {
+    const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const r = c.getBoundingClientRect();
-      viewSize.current = { w: r.width, h: r.height };
-      particles.current = particles.current.filter((p) => {
-        p.life += dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        return p.life < p.max;
-      });
-      renderFarm(ctx, r.width, r.height, latest.current, now, changedAt.current, particles.current);
-      raf = requestAnimationFrame(draw);
+      const s = latest.current;
+      syncBoard(w, s.width, s.height, s.frames, s.frameIndex, s.frameMs, now);
+      syncHats(w, s.hats);
+      updateDrone(w, s, now, dt);
+      updateFx(w.fx, dt);
+      w.controls.update();
+      w.renderer.render(w.scene, w.camera);
+
+      // Keep the speech bubble attached to the drone's screen position.
+      const bubbleNode = bubbleEl.current;
+      if (bubbleNode && w.drone) {
+        const p = w.drone.position.clone().add(new THREE.Vector3(0, 0.9, 0)).project(w.camera);
+        const sx = (p.x + 1) / 2 * el.clientWidth;
+        const sy = (1 - p.y) / 2 * el.clientHeight;
+        bubbleNode.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -100%)`;
+      }
+      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(draw);
+    raf = requestAnimationFrame(loop);
+
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      w.dispose();
+      world.current = null;
     };
   }, []);
 
-  return <canvas className="farm-canvas" ref={canvas} />;
+  // Each new step restarts the glide and throws particles.
+  useEffect(() => {
+    const w = world.current;
+    if (!w) return;
+    w.changedAt = performance.now();
+    spawnEffects(w, latest.current.width, latest.current.height, latest.current.frames, latest.current.frameIndex);
+  }, [frameIndex, frames]);
+
+  return (
+    <div className="farm-3d" ref={mount}>
+      <div className="bubble3d" ref={bubbleEl} hidden={!bubble}>
+        {bubble}
+      </div>
+    </div>
+  );
 }
 
-function layout(w: number, h: number, cols: number, rows: number) {
-  const pad = Math.min(w, h) * 0.06;
-  const size = Math.min((w - pad * 2) / cols, (h - pad * 2) / rows);
-  return { size, ox: (w - size * cols) / 2, oy: (h - size * rows) / 2 };
+// ---------------------------------------------------------------------------
+// Scene construction
+// ---------------------------------------------------------------------------
+
+function createWorld(el: HTMLDivElement): World {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x000000, 0);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  el.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  camera.position.set(0, 7.5, 7);
+
+  scene.add(new THREE.HemisphereLight(0xdfeeff, 0x3a2a18, 1.0));
+  const sun = new THREE.DirectionalLight(0xfff1d6, 1.6);
+  sun.position.set(4, 9, 5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 });
+  sun.shadow.bias = -0.0008;
+  scene.add(sun);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.enablePan = false;
+  controls.minDistance = 3.5;
+  controls.maxDistance = 16;
+  controls.maxPolarAngle = Math.PI * 0.46;
+  controls.target.set(0, 0, 0);
+
+  const drone = new THREE.Group();
+  const rotors: THREE.Mesh[] = [];
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf0c15a, roughness: 0.45, metalness: 0.25 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.6 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.2, 0.52), bodyMat);
+  body.castShadow = true;
+  drone.add(body);
+  const eye = new THREE.Mesh(
+    new THREE.SphereGeometry(0.07, 16, 12),
+    new THREE.MeshStandardMaterial({ color: 0x7ddcff, emissive: 0x2a7fa8, emissiveIntensity: 0.8 }),
+  );
+  eye.position.set(0, -0.01, 0.27);
+  drone.add(eye);
+  for (const angle of [Math.PI / 4, -Math.PI / 4]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 1.05), darkMat);
+    arm.rotation.y = angle;
+    drone.add(arm);
+  }
+  const rotorMat = new THREE.MeshStandardMaterial({ color: 0xe1f0ff, transparent: true, opacity: 0.5 });
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 20), rotorMat);
+    rotor.position.set(sx * 0.4, 0.09, sz * 0.4);
+    drone.add(rotor);
+    rotors.push(rotor);
+  }
+  const hatGroup = new THREE.Group();
+  hatGroup.position.set(0, 0.16, 0);
+  drone.add(hatGroup);
+  scene.add(drone);
+
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.42, 28),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  scene.add(shadow);
+
+  const fx = createFx(scene);
+
+  const dispose = () => {
+    controls.dispose();
+    renderer.dispose();
+    renderer.domElement.remove();
+    fx.points.geometry.dispose();
+    (fx.points.material as THREE.Material).dispose();
+    fx.plusMat.map?.dispose();
+    fx.plusMat.dispose();
+  };
+
+  return {
+    renderer,
+    scene,
+    camera,
+    controls,
+    board: null,
+    boardKey: "",
+    drone,
+    rotors,
+    rotorAngle: 0,
+    shadow,
+    hatGroup,
+    hatKey: "",
+    fx,
+    changedAt: performance.now(),
+    dispose,
+  };
 }
 
-function spawnEffects(
-  s: { frames: Frame[]; frameIndex: number; width: number; height: number },
-  out: Particle[],
-  view: { w: number; h: number },
+function createFx(scene: THREE.Scene): Fx {
+  const pos = new Float32Array(MAX_PARTICLES * 3);
+  const col = new Float32Array(MAX_PARTICLES * 3);
+  const posAttr = new THREE.BufferAttribute(pos, 3);
+  const colAttr = new THREE.BufferAttribute(col, 3);
+  for (let i = 0; i < MAX_PARTICLES; i++) pos[i * 3 + 1] = -100; // hidden until spawned
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", posAttr);
+  geo.setAttribute("color", colAttr);
+  const points = new THREE.Points(
+    geo,
+    new THREE.PointsMaterial({
+      size: 0.12,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  scene.add(points);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+  const g = canvas.getContext("2d")!;
+  g.font = "bold 96px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineWidth = 10;
+  g.strokeStyle = "#3a2600";
+  g.strokeText("+1", 128, 66);
+  g.fillStyle = "#ffd76a";
+  g.fillText("+1", 128, 66);
+  const plusMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false });
+  const plus = new THREE.Sprite(plusMat);
+  plus.scale.set(0.9, 0.45, 1);
+  plus.visible = false;
+  scene.add(plus);
+
+  return {
+    points,
+    pos,
+    col,
+    vel: new Float32Array(MAX_PARTICLES * 3),
+    life: new Float32Array(MAX_PARTICLES),
+    max: new Float32Array(MAX_PARTICLES).fill(1),
+    base: new Float32Array(MAX_PARTICLES * 3),
+    posAttr,
+    colAttr,
+    plus,
+    plusMat,
+    plusLife: 99,
+  };
+}
+
+function tileMaterials(top: number, side: number): THREE.MeshStandardMaterial[] {
+  const sideMat = new THREE.MeshStandardMaterial({ color: side, roughness: 0.95 });
+  const topMat = new THREE.MeshStandardMaterial({ color: top, roughness: 0.9 });
+  // BoxGeometry face order: +x, -x, +y (top), -y, +z, -z.
+  return [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
+}
+
+function buildBoard(w: World, width: number, height: number) {
+  if (w.board) {
+    w.scene.remove(w.board.group);
+    w.board.group.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.geometry.dispose();
+    });
+    [...w.board.soilMats, ...w.board.grassMats].forEach((m) => {
+      (m as THREE.Material).dispose();
+    });
+    w.board.crops.forEach((c) => c && disposeCrop(c));
+  }
+  const group = new THREE.Group();
+  const tileGeo = new THREE.BoxGeometry(0.94, 0.3, 0.94);
+  const soilMats = tileMaterials(0x7a4f2c, 0x4a2e18);
+  const grassMats = tileMaterials(0x5aa64c, 0x34642c);
+  const tiles: THREE.Mesh[] = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const tile = new THREE.Mesh(tileGeo, grassMats);
+      tile.position.set(worldX(x, width), -0.15, worldZ(y, height));
+      tile.receiveShadow = true;
+      tile.castShadow = true;
+      tile.userData.soil = false;
+      group.add(tile);
+      tiles.push(tile);
+    }
+  }
+  w.scene.add(group);
+  w.board = { w: width, h: height, tiles, crops: new Array(width * height).fill(null), soilMats, grassMats, group };
+
+  // Frame the whole board in view.
+  const dist = Math.max(width, height) * 1.05 + 3.2;
+  w.camera.position.set(0, dist * 0.82, dist * 0.7);
+  w.controls.target.set(0, 0, 0);
+  w.controls.update();
+}
+
+function makeCrop(kind: Kind, x: number, z: number): CropView {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const disposables: { dispose(): void }[] = [];
+  let rootMat: THREE.MeshStandardMaterial | undefined;
+  if (kind === "Carrot") {
+    rootMat = new THREE.MeshStandardMaterial({ color: 0xb9d98a, roughness: 0.7 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x4bb543, roughness: 0.8 });
+    const root = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 12), rootMat);
+    root.rotation.x = Math.PI; // point the tip down into the soil
+    root.position.y = 0.24;
+    root.castShadow = true;
+    group.add(root);
+    for (const side of [-1, 1]) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), leafMat);
+      leaf.scale.set(0.55, 1.5, 0.45);
+      leaf.position.set(side * 0.08, 0.6, 0);
+      leaf.rotation.z = side * 0.35;
+      leaf.castShadow = true;
+      group.add(leaf);
+      disposables.push(leaf.geometry);
+    }
+    disposables.push(root.geometry, rootMat, leafMat);
+  } else {
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x7fd46a, roughness: 0.8 });
+    for (const dx of [-0.13, 0, 0.13]) {
+      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), grassMat);
+      tuft.position.set(dx, 0.14, 0);
+      tuft.castShadow = true;
+      group.add(tuft);
+    }
+    disposables.push(grassMat);
+  }
+  // Pulsing gold ring under a crop that can be harvested.
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc85a, transparent: true, opacity: 0.5, depthWrite: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.012;
+  ring.visible = false;
+  group.add(ring);
+  disposables.push(ring.geometry, ringMat);
+  return { kind, group, ring, rootMat, disposables };
+}
+
+function disposeCrop(c: CropView) {
+  c.disposables.forEach((d) => d.dispose());
+}
+
+// ---------------------------------------------------------------------------
+// Per-frame updates
+// ---------------------------------------------------------------------------
+
+function syncBoard(
+  w: World,
+  width: number,
+  height: number,
+  frames: Frame[],
+  frameIndex: number,
+  frameMs: number,
+  now: number,
+) {
+  const key = `${width}x${height}`;
+  if (!w.board || w.boardKey !== key) {
+    buildBoard(w, width, height);
+    w.boardKey = key;
+  }
+  const board = w.board!;
+  const frame = frames[frameIndex];
+  if (!frame) return;
+  const prev = frames[Math.max(0, frameIndex - 1)] ?? frame;
+  const t = clamp((now - w.changedAt) / Math.max(1, frameMs), 0, 1);
+
+  // Ground: swap tile materials when a tile changes between grass and soil.
+  for (let i = 0; i < board.tiles.length; i++) {
+    const tile = board.tiles[i];
+    const soil = frame.ground[i] === "Soil";
+    if (tile.userData.soil !== soil) {
+      tile.material = soil ? board.soilMats : board.grassMats;
+      tile.userData.soil = soil;
+    }
+  }
+
+  // Crops. A harvest flips the picked crop away during its tween.
+  const harvesting = frame.action.startsWith("harvest") && frameIndex > 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const isDroneTile = frame.x === x && frame.y === y;
+      const curCrop = frame.crops[i];
+      const prevCrop = prev.crops[i];
+      let shown: Crop | null = curCrop;
+      let tick = frame.tick;
+      let flip = 1;
+      if (harvesting && isDroneTile && prevCrop && !curCrop) {
+        shown = prevCrop;
+        tick = prev.tick;
+        flip = Math.max(0.05, Math.cos((t * Math.PI) / 2));
+      }
+      setCropView(board, i, shown, tick, flip, x, y, width, height, now);
+    }
+  }
+}
+
+function setCropView(
+  board: Board,
+  i: number,
+  crop: Crop | null,
+  tick: number,
+  flip: number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  now: number,
+) {
+  const current = board.crops[i];
+  if (!crop) {
+    if (current) {
+      board.group.remove(current.group);
+      disposeCrop(current);
+      board.crops[i] = null;
+    }
+    return;
+  }
+  let view = current;
+  if (!view || view.kind !== crop.kind) {
+    if (view) {
+      board.group.remove(view.group);
+      disposeCrop(view);
+    }
+    view = makeCrop(crop.kind, worldX(x, width), worldZ(y, height));
+    board.group.add(view.group);
+    board.crops[i] = view;
+  }
+  const growth = clamp((tick - crop.plantedAt) / RIPEN_TICKS[crop.kind], 0, 1);
+  const s = 0.45 + 0.55 * growth;
+  view.group.scale.set(s, Math.max(0.05, s * flip), s);
+  const ripe = growth >= 1;
+  view.ring.visible = ripe && flip === 1;
+  if (view.ring.visible) {
+    (view.ring.material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.25 * Math.sin(now / 180);
+  }
+  if (view.rootMat) view.rootMat.color.set(ripe ? 0xff8c2b : 0xb9d98a);
+}
+
+function syncHats(w: World, hats: HatId[]) {
+  const best = (["straw", "chef", "top"] as HatId[]).find((h) => hats.includes(h)) ?? "";
+  if (best === w.hatKey) return;
+  w.hatKey = best;
+  w.hatGroup.clear();
+  const dark = new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.5 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+  const straw = new THREE.MeshStandardMaterial({ color: 0xe8c35a, roughness: 0.9 });
+  if (best === "top") {
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.28, 18), dark);
+    crown.position.y = 0.14;
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 18), dark);
+    brim.position.y = 0.02;
+    w.hatGroup.add(crown, brim);
+  } else if (best === "chef") {
+    for (const [dx, dy] of [[-0.09, 0.12], [0, 0.18], [0.09, 0.12]]) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), white);
+      puff.position.set(dx, dy, 0);
+      w.hatGroup.add(puff);
+    }
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.07, 16), white);
+    band.position.y = 0.02;
+    w.hatGroup.add(band);
+  } else if (best === "straw") {
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.1, 18), straw);
+    crown.position.y = 0.06;
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.035, 22), straw);
+    brim.position.y = 0.01;
+    w.hatGroup.add(crown, brim);
+  }
+}
+
+function updateDrone(
+  w: World,
+  s: { width: number; height: number; frames: Frame[]; frameIndex: number; frameMs: number },
+  now: number,
+  dt: number,
 ) {
   const frame = s.frames[s.frameIndex];
-  if (!frame || s.frameIndex === 0 || view.w === 0) return;
-  const prev = s.frames[s.frameIndex - 1];
-  const { size, ox, oy } = layout(view.w, view.h, s.width, s.height);
-  const at = (x: number, y: number) => ({ x: ox + (x + 0.5) * size, y: oy + (y + 0.5) * size });
-  const rand = (n: number) => (Math.random() * 2 - 1) * n;
+  if (!frame || !w.board) return;
+  const prev = s.frames[Math.max(0, s.frameIndex - 1)] ?? frame;
+  const t = clamp((now - w.changedAt) / Math.max(1, s.frameMs), 0, 1);
+  const moving = frame.action.startsWith("move") && s.frameIndex > 0;
+  const jump = Math.abs(frame.x - prev.x) > 1 || Math.abs(frame.y - prev.y) > 1;
+  const glide = moving && !jump;
+  const e = glide ? easeInOutCubic(t) : 1;
+  const gx = glide ? prev.x + (frame.x - prev.x) * e : frame.x;
+  const gy = glide ? prev.y + (frame.y - prev.y) * e : frame.y;
+  const hop = glide ? Math.sin(Math.PI * t) * 0.38 : 0;
+  const bob = Math.sin(now / 420) * 0.03;
+  const lean = glide ? Math.sin(Math.PI * t) : 0;
 
-  const burst = (x: number, y: number, count: number, kind: Particle["kind"], speed: number, max: number, sz: number) => {
-    const p = at(x, y);
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + rand(0.4);
-      out.push({ x: p.x, y: p.y, vx: Math.cos(a) * speed * (0.6 + Math.random() * 0.6), vy: Math.sin(a) * speed * (0.6 + Math.random() * 0.6) - speed * 0.25, life: 0, max: max * (0.8 + Math.random() * 0.4), kind, size: sz });
+  w.drone.position.set(worldX(gx, s.width), 1.05 + hop + bob, worldZ(gy, s.height));
+  // Tilt into the direction of travel, like a real quadcopter.
+  w.drone.rotation.z = -(frame.x - prev.x) * lean * 0.2;
+  w.drone.rotation.x = (frame.y - prev.y) * lean * 0.2;
+
+  w.rotorAngle += dt * (glide ? 42 : 14);
+  for (const r of w.rotors) r.rotation.y = w.rotorAngle;
+
+  w.shadow.position.set(w.drone.position.x, 0.02, w.drone.position.z);
+  const shrink = 1 - clamp(hop / 0.9, 0, 0.5);
+  w.shadow.scale.set(shrink, shrink, 1);
+}
+
+// ---------------------------------------------------------------------------
+// Particles and the "+1"
+// ---------------------------------------------------------------------------
+
+function spawnEffects(w: World, width: number, height: number, frames: Frame[], frameIndex: number) {
+  const frame = frames[frameIndex];
+  if (!frame || frameIndex === 0) return;
+  const prev = frames[frameIndex - 1];
+  const fx = w.fx;
+  const at = (x: number, y: number) => new THREE.Vector3(worldX(x, width), 0.3, worldZ(y, height));
+
+  const emit = (p: THREE.Vector3, count: number, color: [number, number, number], speed: number, life: number) => {
+    let spawned = 0;
+    for (let i = 0; i < MAX_PARTICLES && spawned < count; i++) {
+      if (fx.life[i] < fx.max[i]) continue; // slot is still alive
+      const a = Math.random() * Math.PI * 2;
+      const up = 0.4 + Math.random() * 0.8;
+      fx.pos[i * 3] = p.x;
+      fx.pos[i * 3 + 1] = p.y;
+      fx.pos[i * 3 + 2] = p.z;
+      fx.vel[i * 3] = Math.cos(a) * speed * (0.5 + Math.random() * 0.6);
+      fx.vel[i * 3 + 1] = speed * up;
+      fx.vel[i * 3 + 2] = Math.sin(a) * speed * (0.5 + Math.random() * 0.6);
+      fx.base[i * 3] = color[0];
+      fx.base[i * 3 + 1] = color[1];
+      fx.base[i * 3 + 2] = color[2];
+      fx.life[i] = 0;
+      fx.max[i] = life * (0.8 + Math.random() * 0.4);
+      spawned++;
     }
   };
 
-  if (frame.action.startsWith("move")) burst(prev.x, prev.y, 9, "dust", size * 0.9, 0.7, size * 0.05);
-  else if (frame.action.startsWith("till")) burst(frame.x, frame.y, 12, "dust", size * 0.7, 0.6, size * 0.045);
-  else if (frame.action.startsWith("plant")) burst(frame.x, frame.y, 10, "seed", size * 0.5, 0.9, size * 0.04);
+  if (frame.action.startsWith("move")) emit(at(prev.x, prev.y), 12, [0.8, 0.7, 0.5], 1.1, 0.8);
+  else if (frame.action.startsWith("till")) emit(at(frame.x, frame.y), 16, [0.55, 0.36, 0.2], 0.9, 0.7);
+  else if (frame.action.startsWith("plant")) emit(at(frame.x, frame.y), 14, [0.55, 1.0, 0.45], 0.7, 1.0);
   else if (frame.action.startsWith("harvest")) {
-    burst(frame.x, frame.y, 16, "spark", size * 1.1, 0.8, size * 0.035);
+    emit(at(frame.x, frame.y), 22, [1.0, 0.85, 0.4], 1.3, 0.9);
     if (frame.harvested > prev.harvested) {
       const p = at(frame.x, frame.y);
-      out.push({ x: p.x, y: p.y - size * 0.3, vx: 0, vy: -size * 0.9, life: 0, max: 1.1, kind: "text", size: size * 0.26, text: "+1" });
+      fx.plus.position.set(p.x, p.y + 0.8, p.z);
+      fx.plusLife = 0;
     }
   }
 }
 
-function renderFarm(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  s: { width: number; height: number; frames: Frame[]; frameIndex: number; frameMs: number; bubble?: string; hats: HatId[] },
-  now: number,
-  changedAt: number,
-  particles: Particle[],
-) {
-  ctx.clearRect(0, 0, w, h);
-  const frame = s.frames[s.frameIndex];
-  if (!frame) return;
-  const prev = s.frames[Math.max(0, s.frameIndex - 1)] ?? frame;
-  const { size, ox, oy } = layout(w, h, s.width, s.height);
-  const gap = size * 0.05;
-  const inner = size - gap;
-  const depth = size * 0.16;
-  const tileX = (x: number) => ox + x * size + gap / 2;
-  const tileY = (y: number) => oy + y * size + gap / 2;
-  const t = clamp((now - changedAt) / Math.max(1, s.frameMs), 0, 1);
-  const eased = easeInOutCubic(t);
-
-  // Tiles: thick side first, then the lit top face.
-  for (let y = 0; y < s.height; y++) {
-    for (let x = 0; x < s.width; x++) {
-      const isSoil = frame.ground[y * s.width + x] === "Soil";
-      const px = tileX(x);
-      const py = tileY(y);
-      ctx.fillStyle = isSoil ? SOIL_SIDE : GRASS_SIDE;
-      roundRect(ctx, px, py, inner, inner, size * 0.1);
-      ctx.fill();
-      ctx.fillStyle = isSoil ? SOIL_TOP : GRASS_TOP;
-      roundRect(ctx, px, py, inner, inner - depth, size * 0.1);
-      ctx.fill();
-      if (isSoil) {
-        ctx.strokeStyle = "rgba(40,20,8,0.4)";
-        ctx.lineWidth = Math.max(1, size * 0.03);
-        for (let k = 1; k <= 3; k++) {
-          const fy = py + ((inner - depth) * k) / 4;
-          ctx.beginPath();
-          ctx.moveTo(px + inner * 0.14, fy);
-          ctx.lineTo(px + inner * 0.86, fy);
-          ctx.stroke();
-        }
-      } else {
-        ctx.strokeStyle = "rgba(190,240,140,0.75)";
-        ctx.lineWidth = Math.max(1, size * 0.03);
-        for (let k = 0; k < 3; k++) {
-          const tx = px + inner * (0.2 + 0.3 * k + 0.1 * hash(x + k, y));
-          const ty = py + (inner - depth) * (0.78 + 0.08 * hash(y, x + k));
-          ctx.beginPath();
-          ctx.moveTo(tx, ty);
-          ctx.lineTo(tx - size * 0.03, ty - size * 0.13);
-          ctx.moveTo(tx, ty);
-          ctx.lineTo(tx + size * 0.03, ty - size * 0.11);
-          ctx.stroke();
-        }
-      }
+function updateFx(fx: Fx, dt: number) {
+  for (let i = 0; i < MAX_PARTICLES; i++) {
+    if (fx.life[i] < fx.max[i]) {
+      fx.life[i] += dt;
+      const f = 1 - fx.life[i] / fx.max[i];
+      fx.vel[i * 3 + 1] -= 2.2 * dt;
+      fx.pos[i * 3] += fx.vel[i * 3] * dt;
+      fx.pos[i * 3 + 1] += fx.vel[i * 3 + 1] * dt;
+      fx.pos[i * 3 + 2] += fx.vel[i * 3 + 2] * dt;
+      fx.col[i * 3] = fx.base[i * 3] * f;
+      fx.col[i * 3 + 1] = fx.base[i * 3 + 1] * f;
+      fx.col[i * 3 + 2] = fx.base[i * 3 + 2] * f;
+    } else if (fx.pos[i * 3 + 1] > -50) {
+      fx.pos[i * 3 + 1] = -100;
+      fx.col[i * 3] = fx.col[i * 3 + 1] = fx.col[i * 3 + 2] = 0;
     }
   }
+  fx.posAttr.needsUpdate = true;
+  fx.colAttr.needsUpdate = true;
 
-  // Drone position: glides between tiles, but a wrap-around jump snaps.
-  const moving = frame.action.startsWith("move") && s.frameIndex > 0;
-  const jump = Math.abs(frame.x - prev.x) > 1 || Math.abs(frame.y - prev.y) > 1;
-  const gx = moving && !jump ? prev.x + (frame.x - prev.x) * eased : frame.x;
-  const gy = moving && !jump ? prev.y + (frame.y - prev.y) * eased : frame.y;
-  const droneGround = { x: ox + (gx + 0.5) * size, y: oy + (gy + 0.5) * size };
-  const hop = moving && !jump ? Math.sin(Math.PI * t) * size * 0.2 : 0;
-  const hover = Math.sin(now / 420) * size * 0.02;
-  const tilt = ((frame.x - prev.x) * 0.2 - (frame.y - prev.y) * 0.2) * (moving && !jump ? Math.sin(Math.PI * t) : 0);
-  const droneR = size * 0.2;
-
-  // Crops. A harvest flips the picked crop away during its tween.
-  const harvesting = frame.action.startsWith("harvest") && s.frameIndex > 0;
-  for (let y = 0; y < s.height; y++) {
-    for (let x = 0; x < s.width; x++) {
-      const i = y * s.width + x;
-      const cx = ox + (x + 0.5) * size;
-      const cy = oy + (y + 0.5) * size - depth / 2;
-      const isDroneTile = frame.x === x && frame.y === y;
-      if (harvesting && isDroneTile && prev.crops[i] && !frame.crops[i]) {
-        const flip = Math.max(0.05, Math.cos(t * Math.PI / 2));
-        drawCrop(ctx, cx, cy, size * 0.8, prev.crops[i]!, prev.tick, flip);
-      } else if (frame.crops[i]) {
-        drawCrop(ctx, cx, cy, size * 0.8, frame.crops[i]!, frame.tick, 1);
-        if (frame.crops[i]!.plantedAt + RIPEN_TICKS[frame.crops[i]!.kind] <= frame.tick) {
-          const pulse = 0.5 + 0.5 * Math.sin(now / 180);
-          ctx.strokeStyle = `rgba(255,200,90,${0.25 + 0.35 * pulse})`;
-          ctx.lineWidth = Math.max(2, size * 0.03);
-          ctx.beginPath();
-          ctx.arc(cx, cy, size * (0.36 + 0.04 * pulse), 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      }
-    }
-  }
-
-  // Drone shadow shrinks as the drone rises.
-  const shadowScale = 1 - clamp(hop / (size * 0.4), 0, 0.6);
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
-  ctx.beginPath();
-  ctx.ellipse(droneGround.x, droneGround.y + depth * 0.2, droneR * 1.1 * shadowScale, droneR * 0.5 * shadowScale, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  const dcx = droneGround.x;
-  const dcy = droneGround.y - droneR * 0.7 - hop + hover;
-  drawDrone(ctx, dcx, dcy, droneR, now, moving && !jump ? 0.07 : 0.02, tilt, s.hats);
-
-  // Speech bubble for mistakes.
-  if (s.bubble) drawBubble(ctx, w, h, dcx, dcy - droneR * 1.8, s.bubble);
-
-  // Particles, drawn last so they sit on top of everything.
-  for (const p of particles) drawParticle(ctx, p);
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rr = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
-  ctx.closePath();
-}
-
-function drawCrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, crop: Crop, tick: number, flipY: number) {
-  const kind = crop.kind;
-  const growth = clamp((tick - crop.plantedAt) / RIPEN_TICKS[kind], 0, 1);
-  const ripe = growth >= 1;
-  const k = s * (0.4 + 0.6 * growth) * 0.5;
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(1, flipY);
-  if (kind === "Carrot") {
-    ctx.fillStyle = "#4bb543";
-    ctx.beginPath();
-    ctx.ellipse(-k * 0.25, -k * 1.0, k * 0.22, k * 0.45, -0.45, 0, Math.PI * 2);
-    ctx.ellipse(k * 0.25, -k * 1.0, k * 0.22, k * 0.45, 0.45, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = ripe ? "#ff8c2b" : "#b9d98a";
-    ctx.beginPath();
-    ctx.moveTo(-k * 0.38, -k * 0.35);
-    ctx.lineTo(k * 0.38, -k * 0.35);
-    ctx.lineTo(0, k * 0.95);
-    ctx.closePath();
-    ctx.fill();
+  if (fx.plusLife < 1.1) {
+    fx.plusLife += dt;
+    fx.plus.position.y += dt * 0.6;
+    fx.plusMat.opacity = 1 - fx.plusLife / 1.1;
+    fx.plus.visible = true;
   } else {
-    ctx.fillStyle = "#7fd46a";
-    for (const dx of [-0.38, 0, 0.38]) {
-      ctx.beginPath();
-      ctx.ellipse(dx * k, -k * 0.5, k * 0.22, k * 0.34, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.restore();
-}
-
-function drawDrone(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  now: number,
-  spinSpeed: number,
-  tilt: number,
-  hats: HatId[],
-) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(tilt);
-  // Arms and spinning rotors.
-  const rot = now * spinSpeed;
-  for (const [ax, ay] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const rx = ax * r * 0.95;
-    const ry = ay * r * 0.55;
-    ctx.strokeStyle = "#2b3440";
-    ctx.lineWidth = Math.max(2, r * 0.12);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(rx, ry);
-    ctx.stroke();
-    const squash = Math.abs(Math.cos(rot + ax * ay * 0.8)) * 0.8 + 0.2;
-    ctx.fillStyle = "rgba(225,240,255,0.42)";
-    ctx.beginPath();
-    ctx.ellipse(rx, ry, r * 0.6 * squash, r * 0.13, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Body: a gold shell with a highlight and a camera eye.
-  const grad = ctx.createLinearGradient(0, -r * 0.5, 0, r * 0.5);
-  grad.addColorStop(0, "#ffd976");
-  grad.addColorStop(1, "#b9832b");
-  ctx.fillStyle = grad;
-  roundRect(ctx, -r * 0.62, -r * 0.46, r * 1.24, r * 0.92, r * 0.3);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.35)";
-  roundRect(ctx, -r * 0.45, -r * 0.36, r * 0.9, r * 0.22, r * 0.12);
-  ctx.fill();
-  ctx.fillStyle = "#1d232b";
-  ctx.beginPath();
-  ctx.arc(0, r * 0.08, r * 0.17, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#7ddcff";
-  ctx.beginPath();
-  ctx.arc(r * 0.05, r * 0.03, r * 0.05, 0, Math.PI * 2);
-  ctx.fill();
-  // The best hat earned so far.
-  const hat = (["straw", "chef", "top"] as HatId[]).find((h) => hats.includes(h));
-  if (hat) {
-    ctx.font = `${Math.round(r * 1.1)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(HAT_EMOJI[hat], 0, -r * 0.42);
-  }
-  ctx.restore();
-}
-
-function drawBubble(ctx: CanvasRenderingContext2D, w: number, h: number, x: number, y: number, text: string) {
-  ctx.font = "600 14px system-ui, sans-serif";
-  const maxW = Math.min(w * 0.6, 300);
-  const lines: string[] = [];
-  let line = "";
-  for (const word of text.split(/\s+/)) {
-    const candidate = line ? `${line} ${word}` : word;
-    if (ctx.measureText(candidate).width > maxW - 20 && line) {
-      lines.push(line);
-      line = word;
-    } else line = candidate;
-  }
-  if (line) lines.push(line);
-  const bw = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 22);
-  const bh = lines.length * 19 + 14;
-  const bx = clamp(x - bw / 2, 8, w - bw - 8);
-  const by = clamp(y - bh - 10, 8, h - bh - 8);
-  ctx.fillStyle = "rgba(244,241,232,0.97)";
-  ctx.strokeStyle = "#e0b04f";
-  ctx.lineWidth = 2;
-  roundRect(ctx, bx, by, bw, bh, 10);
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(clamp(x, bx + 12, bx + bw - 12) - 7, by + bh);
-  ctx.lineTo(x, by + bh + 9);
-  ctx.lineTo(clamp(x, bx + 12, bx + bw - 12) + 7, by + bh);
-  ctx.fill();
-  ctx.fillStyle = "#1d232b";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  lines.forEach((l, i) => ctx.fillText(l, bx + 11, by + 7 + i * 19));
-}
-
-function drawParticle(ctx: CanvasRenderingContext2D, p: Particle) {
-  const a = 1 - p.life / p.max;
-  if (p.kind === "dust") {
-    ctx.fillStyle = `rgba(214,184,132,${0.55 * a})`;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size * (1 + (1 - a) * 2.2), 0, Math.PI * 2);
-    ctx.fill();
-  } else if (p.kind === "spark") {
-    ctx.fillStyle = `rgba(255,224,110,${a})`;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size * (0.6 + a), 0, Math.PI * 2);
-    ctx.fill();
-  } else if (p.kind === "seed") {
-    ctx.fillStyle = `rgba(160,240,130,${a})`;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size * a + 1, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.font = `800 ${Math.round(p.size)}px system-ui, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = `rgba(255,220,100,${a})`;
-    ctx.fillText(p.text ?? "", p.x, p.y);
+    fx.plus.visible = false;
   }
 }
