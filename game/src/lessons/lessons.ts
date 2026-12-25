@@ -1,0 +1,221 @@
+// The Rust trail: each lesson gives a brief, starter code, goals that are
+// checked against the real run, a hint, and a reference solution.
+import type { RunResult } from "../interpreter";
+import type { Scenario } from "../farm/world";
+
+export interface Goal {
+  text: string;
+  check: (r: RunResult, source: string) => boolean;
+}
+
+export interface Lesson {
+  id: string;
+  chapter: string;
+  title: string;
+  concept: string; // the Rust idea this lesson teaches
+  brief: string;
+  starter: string;
+  hint: string;
+  solution: string;
+  scenario: Scenario;
+  goals: Goal[];
+}
+
+const ok = (r: RunResult) => r.ok && !r.error;
+const usesUserFn = (src: string) => /fn\s+(?!main\b)[a-z_]\w*\s*\(/.test(src);
+
+// Small field: 4 wide, 4 tall, all grassland, drone at the top-left corner.
+const FIELD = { width: 4, height: 4 };
+
+export const LESSONS: Lesson[] = [
+  {
+    id: "hello",
+    chapter: "1 · First steps",
+    title: "Hello, Farm!",
+    concept: "println! prints text from your program",
+    brief: "Make the drone introduce itself. Print exactly: Hello, farm!",
+    starter: `fn main() {\n    // Write your println! here\n}\n`,
+    hint: 'println!("...") prints a line. The text goes inside the quotes.',
+    solution: `fn main() {\n    println!("Hello, farm!");\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: 'Print "Hello, farm!"', check: (r) => ok(r) && r.output.includes("Hello, farm!") },
+    ],
+  },
+  {
+    id: "first-move",
+    chapter: "1 · First steps",
+    title: "First Move",
+    concept: "Calling a function with an enum argument",
+    brief: "Fly the drone one tile east. Direction::East is an enum value; move_dir takes it.",
+    starter: `fn main() {\n    // move the drone one tile East\n}\n`,
+    hint: "move_dir(Direction::East); moves the drone. Check the drone's x position in the farm view.",
+    solution: `fn main() {\n    move_dir(Direction::East);\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "Drone ends at x = 1", check: (r) => ok(r) && r.farm.x === 1 },
+      { text: "Drone stays on row 0", check: (r) => r.farm.y === 0 },
+    ],
+  },
+  {
+    id: "variables",
+    chapter: "1 · First steps",
+    title: "Counting Steps",
+    concept: "let, let mut and reassignment",
+    brief: "Keep a counter in a variable. Create `let mut steps = 0;`, add 1 for each of 3 moves East, then print the count.",
+    starter: `fn main() {\n    let mut steps = 0;\n    // move East three times, adding 1 to steps each time\n    println!("Steps: {}", steps);\n}\n`,
+    hint: "A variable needs `mut` to change. steps += 1; adds one. Put the move and the add in the same spot.",
+    solution: `fn main() {\n    let mut steps = 0;\n    move_dir(Direction::East);\n    steps += 1;\n    move_dir(Direction::East);\n    steps += 1;\n    move_dir(Direction::East);\n    steps += 1;\n    println!("Steps: {}", steps);\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "Drone ends at x = 3", check: (r) => ok(r) && r.farm.x === 3 },
+      { text: 'Print "Steps: 3"', check: (r) => r.output.includes("Steps: 3") },
+    ],
+  },
+  {
+    id: "for-walk",
+    chapter: "2 · Loops & decisions",
+    title: "Walk the Row",
+    concept: "for loops over a range",
+    brief: "Use a for loop to walk the drone three tiles East instead of writing three move_dir lines. Use 0..3.",
+    starter: `fn main() {\n    // loop 3 times, moving East each time\n}\n`,
+    hint: "for _ in 0..3 { ... } runs the body 3 times. The underscore means: I don't need the number.",
+    solution: `fn main() {\n    for _ in 0..3 {\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "Drone ends at x = 3", check: (r) => ok(r) && r.farm.x === 3 },
+      { text: "Uses a for loop", check: (_r, s) => /\bfor\s+\w+\s+in\b/.test(s) },
+    ],
+  },
+  {
+    id: "if-ground",
+    chapter: "2 · Loops & decisions",
+    title: "Till Only Grass",
+    concept: "if with a comparison and an enum",
+    brief:
+      "The first row has alternating ground: Soil and Grassland. Walk the row East and call till() only on Grassland tiles. Leave Soil alone.",
+    starter: `fn main() {\n    for _ in 0..4 {\n        // if this tile is Grassland, till it\n        move_dir(Direction::East);\n    }\n}\n`,
+    hint: "Use get_ground_type() == GroundType::Grassland as the if condition. Decide before you move.",
+    solution: `fn main() {\n    for _ in 0..4 {\n        if get_ground_type() == GroundType::Grassland {\n            till();\n        }\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: {
+      ...FIELD,
+      ground: [["Soil", "Grassland", "Soil", "Grassland"]],
+    },
+    goals: [
+      { text: "Tills exactly the two grass tiles", check: (r) => ok(r) && r.farm.stats.tills === 2 },
+      { text: "Row 0 is all Soil at the end", check: (r) => ok(r) && [0, 1, 2, 3].every((x) => r.farm.groundAt(x, 0) === "Soil") },
+    ],
+  },
+  {
+    id: "functions",
+    chapter: "3 · Functions",
+    title: "Your Own Function",
+    concept: "fn defines a reusable block of code",
+    brief:
+      "Write a function `step_east()` that moves the drone one tile East. Call it twice from main.",
+    starter: `fn step_east() {\n    // move one tile East\n}\n\nfn main() {\n    // call step_east twice\n}\n`,
+    hint: "fn name() { ... } defines a function. Call it with name(); inside main.",
+    solution: `fn step_east() {\n    move_dir(Direction::East);\n}\n\nfn main() {\n    step_east();\n    step_east();\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "Drone ends at x = 2", check: (r) => ok(r) && r.farm.x === 2 },
+      { text: "Defines a function other than main", check: (_r, s) => usesUserFn(s) },
+    ],
+  },
+  {
+    id: "return-values",
+    chapter: "3 · Functions",
+    title: "Functions Give Back",
+    concept: "Parameters, types (i32) and return values",
+    brief:
+      "Write `fn double(n: i32) -> i32` that returns n times 2. The last expression without a semicolon is returned. Print double(21).",
+    starter: `fn double(n: i32) -> i32 {\n    // return n * 2\n}\n\nfn main() {\n    println!("{}", double(21));\n}\n`,
+    hint: "A function body's last expression (no semicolon) is its return value. Try: n * 2",
+    solution: `fn double(n: i32) -> i32 {\n    n * 2\n}\n\nfn main() {\n    println!("{}", double(21));\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "Prints 42", check: (r) => ok(r) && r.output.includes("42") },
+      { text: "Defines double with a parameter", check: (_r, s) => /fn\s+double\s*\(\s*\w+\s*:\s*i32\s*\)\s*->\s*i32/.test(s) },
+    ],
+  },
+  {
+    id: "plant-one",
+    chapter: "4 · Growing crops",
+    title: "First Crop",
+    concept: "Enum variants as arguments: plant(Entity::Carrot)",
+    brief:
+      "The drone stands on a Soil tile. Plant a Carrot on it. Plant needs Soil, so this tile is already ready.",
+    starter: `fn main() {\n    // plant a carrot on this tile\n}\n`,
+    hint: "plant(Entity::Carrot); plants on the tile the drone is standing on.",
+    solution: `fn main() {\n    plant(Entity::Carrot);\n}\n`,
+    scenario: { ...FIELD, ground: [["Soil"]] },
+    goals: [
+      { text: "A carrot is planted at (0, 0)", check: (r) => ok(r) && r.farm.cropAt(0, 0)?.kind === "Carrot" },
+    ],
+  },
+  {
+    id: "patience",
+    chapter: "4 · Growing crops",
+    title: "Be Patient",
+    concept: "while loops and bool conditions",
+    brief:
+      "Carrots need time to ripen. After planting, wait() until can_harvest() is true, then harvest() the carrot.",
+    starter: `fn main() {\n    plant(Entity::Carrot);\n    // wait until can_harvest() is true, then harvest\n}\n`,
+    hint: "while !can_harvest() { wait(); } keeps waiting. Then call harvest();",
+    solution: `fn main() {\n    plant(Entity::Carrot);\n    while !can_harvest() {\n        wait();\n    }\n    harvest();\n}\n`,
+    scenario: { ...FIELD, ground: [["Soil"]] },
+    goals: [
+      { text: "Harvest one carrot", check: (r) => ok(r) && r.farm.harvested >= 1 },
+    ],
+  },
+  {
+    id: "plant-row",
+    chapter: "4 · Growing crops",
+    title: "A Row of Carrots",
+    concept: "Combining loops, function calls and state",
+    brief:
+      "The first row is all Soil. Plant a Carrot on each of its four tiles, moving East between them.",
+    starter: `fn main() {\n    for _ in 0..4 {\n        // plant a carrot, then move East\n    }\n}\n`,
+    hint: "Inside the loop: plant(Entity::Carrot); then move_dir(Direction::East);",
+    solution: `fn main() {\n    for _ in 0..4 {\n        plant(Entity::Carrot);\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: { ...FIELD, ground: [["Soil", "Soil", "Soil", "Soil"]] },
+    goals: [
+      { text: "Four carrots in row 0", check: (r) => ok(r) && [0, 1, 2, 3].every((x) => r.farm.cropAt(x, 0)?.kind === "Carrot") },
+    ],
+  },
+  {
+    id: "harvest-field",
+    chapter: "4 · Growing crops",
+    title: "Harvest the Field",
+    concept: "Using sensors inside a loop",
+    brief:
+      "Four carrots are already planted in row 0 and need time to ripen. Walk the row and harvest each carrot once it is ready.",
+    starter: `fn main() {\n    for _ in 0..4 {\n        // wait until ready, harvest, then move East\n    }\n}\n`,
+    hint: "Inside the loop: while !can_harvest() { wait(); } then harvest(); then move_dir(Direction::East);",
+    solution: `fn main() {\n    for _ in 0..4 {\n        while !can_harvest() {\n            wait();\n        }\n        harvest();\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: {
+      ...FIELD,
+      ground: [["Soil", "Soil", "Soil", "Soil"]],
+      crops: [0, 1, 2, 3].map((x) => ({ x, y: 0, kind: "Carrot" as const, plantedAt: 0 })),
+    },
+    goals: [
+      { text: "Harvest all four carrots", check: (r) => ok(r) && r.farm.harvested === 4 },
+    ],
+  },
+  {
+    id: "capstone",
+    chapter: "4 · Growing crops",
+    title: "Capstone: Full Field",
+    concept: "Functions, loops and sensors working together",
+    brief:
+      "Plant and harvest the whole 4×4 field. Write a helper `fn grow_tile()` that plants a carrot, waits until it is ready and harvests it. Then loop over rows and columns with move_dir.",
+    starter: `fn grow_tile() {\n    // plant, wait, harvest\n}\n\nfn main() {\n    // visit all 16 tiles with a nested loop\n}\n`,
+    hint: "Use a nested for loop: the outer one goes over rows, the inner one over columns. Move South at the end of each row.",
+    solution: `fn grow_tile() {\n    till();\n    plant(Entity::Carrot);\n    while !can_harvest() {\n        wait();\n    }\n    harvest();\n}\n\nfn main() {\n    for _row in 0..4 {\n        for _col in 0..4 {\n            grow_tile();\n            move_dir(Direction::East);\n        }\n        move_dir(Direction::South);\n    }\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "Harvest all 16 tiles", check: (r) => ok(r) && r.farm.harvested === 16 },
+      { text: "Uses a nested loop and a helper function", check: (_r, s) => usesUserFn(s) && (s.match(/\bfor\b/g) ?? []).length >= 2 },
+    ],
+  },
+];

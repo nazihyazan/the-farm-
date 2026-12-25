@@ -18,3 +18,8 @@
 Thumbs.db
 *.swp
 *.log
+
+# Rust Farm desktop game (game/)
+/game/node_modules/
+/game/dist/
+/game/release/
