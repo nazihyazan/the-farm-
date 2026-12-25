@@ -3,6 +3,7 @@ import { run, type RunResult, type Diagnostic } from "../interpreter";
 import type { Feature, Locks } from "../interpreter/features";
 import { LESSONS, FEATURE_UNLOCK_LESSON, type Lesson } from "../lessons/lessons";
 import { HATS, funnyFor, type HatId } from "../farm/messages";
+import { EMPTY_STATS, achievements, type PlayStats } from "../farm/achievements";
 import type { Frame } from "../farm/world";
 import { Editor } from "./Editor";
 import { FarmCanvas } from "./FarmCanvas";
@@ -11,10 +12,18 @@ import { sfx, isMuted, setMuted } from "./sound";
 const CODE_KEY = "rustfarm-code-v1";
 const DONE_KEY = "rustfarm-done-v1";
 const HATS_KEY = "rustfarm-hats-v1";
+const STATS_KEY = "rustfarm-stats-v1";
+const TOAST_MS = 3200;
+
+interface Toast {
+  id: number;
+  icon: string;
+  text: string;
+}
 const SPEEDS = [0.5, 1, 2, 4];
 const FEATURE_NAMES: Record<Feature, string> = { loops: "loops", conditions: "if", functions: "functions" };
 
-type PanelId = "lessons" | "hint" | "solution" | "goals" | "replay" | "hats" | "settings";
+type PanelId = "lessons" | "hint" | "solution" | "goals" | "replay" | "hats" | "trophies" | "settings";
 
 const DOCK: { id: PanelId; icon: string; label: string }[] = [
   { id: "lessons", icon: "📜", label: "Lessons" },
@@ -23,6 +32,7 @@ const DOCK: { id: PanelId; icon: string; label: string }[] = [
   { id: "goals", icon: "🎯", label: "Goals" },
   { id: "replay", icon: "▶", label: "Replay" },
   { id: "hats", icon: "🎩", label: "Hats" },
+  { id: "trophies", icon: "🏆", label: "Trophies" },
   { id: "settings", icon: "⚙", label: "Settings" },
 ];
 
@@ -51,6 +61,8 @@ export function App() {
   const [speed, setSpeed] = useState(1);
   const [panel, setPanel] = useState<PanelId | null>(null);
   const [muted, setMutedState] = useState(isMuted());
+  const [stats, setStats] = useState<PlayStats>(() => ({ ...EMPTY_STATS, ...load<Partial<PlayStats>>(STATS_KEY, {}) }));
+  const [toasts, setToasts] = useState<Toast[]>([]);
 
   const code = codes[lesson.id] ?? lesson.starter;
   const setCode = (value: string) => setCodes((c) => ({ ...c, [lesson.id]: value }));
@@ -72,6 +84,18 @@ export function App() {
   const runCode = (withSound: boolean) => {
     const r = run(code, lesson.scenario, locks);
     setResult(r);
+    if (withSound) {
+      setStats((prev) => {
+        const next = {
+          ...prev,
+          runs: prev.runs + 1,
+          harvests: prev.harvests + (r.ok ? r.farm.harvested : 0),
+          errors: prev.errors + (!r.ok || r.error ? 1 : 0),
+        };
+        localStorage.setItem(STATS_KEY, JSON.stringify(next));
+        return next;
+      });
+    }
     setFrameIndex(0);
     setPlaying(r.ok && r.frames.length > 1);
     if (withSound && (!r.ok || r.error)) sfx.error();
@@ -141,6 +165,23 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const notify = (icon: string, text: string) => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t.slice(-2), { id, icon, text }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), TOAST_MS);
+  };
+
+  // Alt+←/→ moves between lessons, so the arrow keys still work in the editor.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey) return;
+      if (e.key === "ArrowLeft" && index > 0) setIndex(index - 1);
+      if (e.key === "ArrowRight" && index < LESSONS.length - 1) setIndex(index + 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [index]);
+
   const goals = useMemo(
     () => (result ? lesson.goals.map((g) => ({ text: g.text, ok: g.check(result, code) })) : []),
     [result, lesson, code],
@@ -152,7 +193,13 @@ export function App() {
       const next = [...done, lesson.id];
       setDone(next);
       localStorage.setItem(DONE_KEY, JSON.stringify(next));
+      setStats((prev) => {
+        const updated = { ...prev, lessonsDone: next.length, lessonsTotal: LESSONS.length };
+        localStorage.setItem(STATS_KEY, JSON.stringify(updated));
+        return updated;
+      });
       sfx.win();
+      notify("⭐", `Lesson complete: ${lesson.title}`);
     }
   }, [complete, done, lesson.id]);
 
@@ -170,6 +217,29 @@ export function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, done]);
+
+  // Keep the lesson counts in step with progress, even after a reload.
+  useEffect(() => {
+    setStats((prev) =>
+      prev.lessonsDone === done.length && prev.lessonsTotal === LESSONS.length
+        ? prev
+        : { ...prev, lessonsDone: done.length, lessonsTotal: LESSONS.length },
+    );
+  }, [done]);
+
+  // Announce each trophy once, the first time it is earned.
+  const seenKey = "rustfarm-trophies-seen-v1";
+  useEffect(() => {
+    const seen = new Set<string>(load<string[]>(seenKey, []));
+    const fresh = achievements(stats).filter((a) => a.unlocked && !seen.has(a.id));
+    if (!fresh.length) return;
+    fresh.forEach((a) => {
+      seen.add(a.id);
+      notify(a.icon, `Trophy: ${a.name}`);
+    });
+    localStorage.setItem(seenKey, JSON.stringify([...seen]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stats]);
 
   const diagnostics: Diagnostic[] = result?.diagnostics ?? [];
   const errorDiags = diagnostics.filter((d) => d.level === "error");
@@ -238,6 +308,15 @@ export function App() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="toasts" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className="toast">
+            <span className="toast-icon">{t.icon}</span>
+            <span>{t.text}</span>
+          </div>
+        ))}
       </div>
 
       <nav className="dock" aria-label="Menu">
@@ -363,6 +442,21 @@ export function App() {
             </div>
           )}
 
+          {panel === "trophies" && (
+            <div className="hat-list">
+              {achievements(stats).map((a) => (
+                <div key={a.id} className={`hat-row ${a.unlocked ? "on" : ""}`}>
+                  <span className="hat-icon">{a.unlocked ? a.icon : "🔒"}</span>
+                  <div>
+                    <b>{a.unlocked ? a.name : "Locked"}</b>
+                    <div className="muted">{a.description}</div>
+                    <div className="bar"><span style={{ width: `${Math.round(a.progress * 100)}%` }} /></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {panel === "settings" && (
             <div className="stack">
               <label className="setting">
@@ -380,6 +474,7 @@ export function App() {
                 <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
                 Live preview (run while typing)
               </label>
+              <div className="muted">Shortcuts: Ctrl+Enter run · Alt+← / Alt+→ previous or next lesson · Esc close panel</div>
             </div>
           )}
         </div>

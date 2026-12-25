@@ -2,6 +2,7 @@
 import { compile, run } from "../src/interpreter";
 import { LESSONS } from "../src/lessons/lessons";
 import { funnyFor } from "../src/farm/messages";
+import { EMPTY_STATS, achievements, newlyUnlocked } from "../src/farm/achievements";
 
 let failures = 0;
 const check = (name: string, cond: boolean, detail = "") => {
@@ -89,6 +90,23 @@ check("main alone is never a function lock", lockedRun("fn main() {}", { functio
 console.log("Funny messages");
 check("not ripe", funnyFor("the crop is not ripe yet: check can_harvest() first") === "Not ripe. Staring won't help.");
 check("unknown error falls through", funnyFor("something else") === undefined);
+
+console.log("Achievements");
+{
+  const none = achievements(EMPTY_STATS);
+  check("nothing unlocked at start", none.every((a) => !a.unlocked));
+  const firstRun = { ...EMPTY_STATS, runs: 1 };
+  const got = newlyUnlocked(EMPTY_STATS, firstRun).map((a) => a.id);
+  check("first run unlocks First Steps only", got.length === 1 && got[0] === "first-run", got.join(","));
+  check("no repeat announcements", newlyUnlocked(firstRun, { ...firstRun, runs: 2 }).length === 0);
+  const half = achievements({ ...EMPTY_STATS, harvests: 25 }).find((a) => a.id === "bumper-crop")!;
+  check("progress is fractional", Math.abs(half.progress - 0.5) < 1e-9, String(half.progress));
+  const capped = achievements({ ...EMPTY_STATS, harvests: 999 }).find((a) => a.id === "bumper-crop")!;
+  check("progress is capped at 1", capped.progress === 1);
+  const master = achievements({ ...EMPTY_STATS, lessonsDone: 3, lessonsTotal: 3 }).find((a) => a.id === "master-farmer")!;
+  check("master farmer when all lessons done", master.unlocked);
+  check("no trophy when no lessons exist yet", !achievements(EMPTY_STATS).find((a) => a.id === "master-farmer")!.unlocked);
+}
 
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);
