@@ -4,17 +4,20 @@ const { app, BrowserWindow, screen } = require("electron");
 const path = require("path");
 
 function createWindow() {
-  // Fit the window to the screen, so small laptops can see the whole dashboard.
-  const area = screen.getPrimaryDisplay().workAreaSize;
-  const width = Math.min(1280, area.width - 40);
-  const height = Math.min(820, area.height - 60);
+  // Start filling the usable screen area (the space above the taskbar), so the
+  // bottom dock and the hint/solution panels are always on screen. Maximizing
+  // is applied too, so window managers that ignore the bounds still fit.
+  const area = screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
-    width,
-    height,
-    minWidth: 960,
-    minHeight: 640,
+    x: area.x,
+    y: area.y,
+    width: area.width,
+    height: area.height,
+    minWidth: 800,
+    minHeight: 560,
     title: "Rust Farm",
     backgroundColor: "#1d232b",
+    show: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -22,6 +25,11 @@ function createWindow() {
     },
   });
   win.removeMenu();
+  win.once("ready-to-show", () => {
+    win.setBounds(area);
+    win.maximize();
+    win.show();
+  });
   win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
 }
 

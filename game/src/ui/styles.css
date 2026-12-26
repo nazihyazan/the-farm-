@@ -204,6 +204,13 @@ button.run:hover:not(:disabled) { background: #37924f; }
 .setting { display: flex; gap: 10px; align-items: center; font-size: 15px; cursor: pointer; }
 .setting input { accent-color: var(--accent); width: 18px; height: 18px; }
 
+/* ---- short screens: keep the dock and panels on screen ---- */
+@media (max-height: 760px) {
+  .stage { padding-top: 60px; padding-bottom: 104px; }
+  .farm-3d { height: min(50vh, 460px); }
+  .panel { bottom: 96px; max-height: 56vh; }
+}
+
 /* ---- small screens ---- */
 @media (max-width: 900px) {
   .stage { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 16px; padding: 56px 16px 120px; }
