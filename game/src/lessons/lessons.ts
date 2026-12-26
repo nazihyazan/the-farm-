@@ -330,7 +330,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "where-am-i",
-    chapter: "Level 2 · Choices and loops",
+    chapter: "Level 2 · Loops & decisions",
     title: "Where Am I",
     concept: "get_pos_x() and get_pos_y() give the drone's position as numbers you can name",
     brief:
