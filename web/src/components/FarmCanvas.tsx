@@ -3,10 +3,15 @@ import type { GameState, ItemId, PlantState } from '../types';
 import { drawScene, getGeometry, tileFromPoint, type DrawDrone, type FieldGeometry } from '../game/draw';
 import { effectiveGrowth, type ActiveTile, type ReplayEngine } from '../game/replay';
 import { PLANT_NAMES, isMatureAt, plantProgress } from '../game/format';
+import type { Season } from '../game/seasons';
 
 interface Props {
   engineRef: RefObject<ReplayEngine | null>;
   committedRef: RefObject<GameState | null>;
+  /** Short speech-bubble line drawn above the lead drone (error quips). */
+  bubble?: string | null;
+  /** Cosmetic season palette; defaults to summer. */
+  season?: Season;
 }
 
 interface HoverPoint {
@@ -167,7 +172,7 @@ function buildTip(state: GameState, idx: number, growthAt: (idx: number) => numb
   };
 }
 
-export function FarmCanvas({ engineRef, committedRef }: Props) {
+export function FarmCanvas({ engineRef, committedRef, bubble = null, season = 'summer' }: Props) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const geomRef = useRef<FieldGeometry | null>(null);
@@ -242,6 +247,8 @@ export function FarmCanvas({ engineRef, committedRef }: Props) {
             popups: active && engine ? engine.popups : [],
             animatePopups: active,
             hover: hoverTile,
+            season,
+            bubble,
           });
         }
       }
@@ -249,7 +256,7 @@ export function FarmCanvas({ engineRef, committedRef }: Props) {
     };
     raf = requestAnimationFrame(render);
     return () => cancelAnimationFrame(raf);
-  }, [side, engineRef, committedRef]);
+  }, [side, engineRef, committedRef, bubble, season]);
 
   // Refresh the hover card while time moves underneath the pointer.
   useEffect(() => {
@@ -335,6 +342,8 @@ export function FarmCanvas({ engineRef, committedRef }: Props) {
           onPointerDown={handlePointerMove}
           aria-label="Top-down view of the farm field"
           role="img"
+          data-season={season}
+          data-quip={bubble ?? ''}
         />
         {hover && tip && tipStyle && (
           <div className="tile-tooltip" style={tipStyle}>

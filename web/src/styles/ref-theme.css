@@ -836,6 +836,51 @@ kbd {
   border-color: var(--olive-deep);
 }
 
+/* Cosmetic season chip: cycles spring → summer → autumn → winter. */
+.season-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, rgba(58, 58, 58, 0.92), rgba(34, 34, 34, 0.92));
+  color: #f3f1ea;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.season-btn:hover {
+  color: #ffffff;
+  border-color: rgba(0, 0, 0, 0.55);
+  background: linear-gradient(180deg, rgba(74, 74, 74, 0.95), rgba(44, 44, 44, 0.95));
+}
+.season-btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.season-btn > svg {
+  flex: none;
+}
+.season-btn.season-spring > svg {
+  color: #f2a4c6;
+}
+.season-btn.season-summer > svg {
+  color: var(--gold-bright);
+}
+.season-btn.season-autumn > svg {
+  color: #e8a04a;
+}
+.season-btn.season-winter > svg {
+  color: #d7ebf8;
+}
+
 .farm-clock {
   color: #ffffff;
   font-size: 11px;

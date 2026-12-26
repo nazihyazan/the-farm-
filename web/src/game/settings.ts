@@ -90,6 +90,8 @@ const EXPORT_KEYS = [
   SETTINGS_KEY,
   'rewritten-sound-v1',
   'rewritten-intro-seen-v1',
+  'rewritten-season-v1',
+  'rewritten-trophies-seen-v1',
 ] as const;
 
 const EXPORT_MARK = 'farmer-rewritten-backup';

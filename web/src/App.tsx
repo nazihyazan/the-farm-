@@ -41,6 +41,8 @@ import {
   saveSettings,
   type GameSettings,
 } from './game/settings';
+import { funnyFor, funnyOrFallback } from './game/messages';
+import { loadSeason, saveSeason, type Season } from './game/seasons';
 import {
   IntroModal,
   NewGameModal,
@@ -54,6 +56,7 @@ import { BrandMark } from './icons';
 type Phase = 'idle' | 'playing' | 'paused';
 
 const INTRO_KEY = 'rewritten-intro-seen-v1';
+const TROPHY_SEEN_KEY = 'rewritten-trophies-seen-v1';
 
 function buildSuccessOutput(res: RunSuccess, meta: RunMeta): ConsoleLine[] {
   const lines: ConsoleLine[] = [];
@@ -172,6 +175,10 @@ export default function App() {
   const speedRef = useRef(speed);
   speedRef.current = speed;
 
+  // Cosmetic season (ported from the Electron edition) + error speech bubble.
+  const [season, setSeasonState] = useState<Season>(() => loadSeason());
+  const [farmQuip, setFarmQuip] = useState<string | null>(null);
+
   const [, setTick] = useState(0);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [consoleTab, setConsoleTab] = useState<'log' | 'output'>('log');
@@ -240,6 +247,49 @@ export default function App() {
       tone === 'error' || tone === 'warn' ? 5200 : 3600,
     );
   }, []);
+
+  // Announce each newly earned trophy once (ported from the Electron
+  // edition's trophy "seen" list). On the first visit after this feature
+  // ships, seed the seen set from already-unlocked trophies so existing saves
+  // do not flood the toast stack.
+  const trophySeenRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!catalog || !state) return;
+    if (!trophySeenRef.current) {
+      let stored: string[] | null = null;
+      try {
+        const raw = localStorage.getItem(TROPHY_SEEN_KEY);
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (Array.isArray(parsed)) stored = parsed.filter((x): x is string => typeof x === 'string');
+        }
+      } catch {
+        stored = null;
+      }
+      if (stored) {
+        trophySeenRef.current = new Set(stored);
+      } else {
+        const seed = achievements.filter((a) => a.unlocked).map((a) => a.id);
+        trophySeenRef.current = new Set(seed);
+        try {
+          localStorage.setItem(TROPHY_SEEN_KEY, JSON.stringify(seed));
+        } catch {
+          // Storage unavailable: announcements still work for this session.
+        }
+        return;
+      }
+    }
+    const seen = trophySeenRef.current;
+    const fresh = achievements.filter((a) => a.unlocked && !seen.has(a.id));
+    if (!fresh.length) return;
+    for (const item of fresh) seen.add(item.id);
+    try {
+      localStorage.setItem(TROPHY_SEEN_KEY, JSON.stringify([...seen]));
+    } catch {
+      // Storage unavailable: keep the in-memory seen set.
+    }
+    for (const item of fresh) pushToast('ok', `Trophy unlocked — ${item.title}`);
+  }, [achievements, catalog, state, pushToast]);
 
   // -------------------------------------------------------------------------
   // Load catalog + restore save
@@ -326,6 +376,7 @@ export default function App() {
     setCompiling(true);
     setDiagnostics([]);
     setLastShiftDone(false);
+    setFarmQuip(null);
 
     runProgram(source, baseState)
       .then((res) => {
@@ -336,6 +387,15 @@ export default function App() {
           setOutputLines(buildFailureOutput(res));
           setConsoleTab('output');
           setHasStdout(Boolean((res.stdout ?? res.raw ?? '').trim()));
+          const detail =
+            res.phase === 'compile'
+              ? [
+                  res.message,
+                  ...(res.diagnostics ?? []).map((d) => `${d.code ?? ''} ${d.message}`),
+                  res.raw ?? '',
+                ].join('\n')
+              : [res.message, res.stderr ?? ''].join('\n');
+          setFarmQuip(funnyOrFallback(detail));
           pushToast(
             'error',
             res.phase === 'compile' ? 'Compilation failed — see the diagnostics.' : 'Runtime error — check the Output tab.',
@@ -344,6 +404,7 @@ export default function App() {
         }
 
         const output = res.result;
+        if (output.meta.budget_hit) setFarmQuip(funnyFor('budget') ?? null);
         const engine = new ReplayEngine(output, baseState, speedRef.current, {
           onTick: () => {
             const eng = engineRef.current;
@@ -410,6 +471,7 @@ export default function App() {
         setConsoleTab('output');
         setHasStdout(false);
         setOutputLines([{ tone: 'error', text: message }]);
+        setFarmQuip(funnyOrFallback(message));
         pushToast('error', 'Could not run the shift.');
       });
   };
@@ -602,6 +664,11 @@ export default function App() {
     setTrophiesOpen(true);
   }, [dismissIntroOnce]);
 
+  const handleSeasonChange = useCallback((next: Season) => {
+    setSeasonState(next);
+    saveSeason(next);
+  }, []);
+
   // -------------------------------------------------------------------------
   // Research, rewrite, new game
   // -------------------------------------------------------------------------
@@ -709,7 +776,7 @@ export default function App() {
   const locked = phase !== 'idle' || compiling;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-season={season}>
       <Header
         catalog={catalog}
         state={state}
@@ -773,6 +840,9 @@ export default function App() {
           onSkip={skipShift}
           ticker={ticker}
           lastShiftDone={lastShiftDone && phase === 'idle'}
+          season={season}
+          onSeasonChange={handleSeasonChange}
+          bubble={farmQuip}
           engineRef={engineRef}
           committedRef={committedRef}
           tutorialState={state}

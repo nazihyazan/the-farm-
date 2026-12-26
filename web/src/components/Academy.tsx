@@ -144,6 +144,32 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
     setMapOpen(false);
   }, []);
 
+  // Alt+←/→ steps through unlocked lessons without leaving the editor
+  // (ported from the Electron edition; plain arrows stay with the editor).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const unlocked = ACADEMY_LESSONS.filter((item) => isLessonUnlocked(item.id, completedIds));
+      if (!unlocked.length) return;
+      const current = unlocked.findIndex((item) => item.id === lesson.id);
+      const targetIndex =
+        e.key === 'ArrowLeft'
+          ? current <= 0
+            ? 0
+            : current - 1
+          : current < 0
+            ? 0
+            : Math.min(unlocked.length - 1, current + 1);
+      const target = unlocked[targetIndex];
+      if (target && target.id !== lesson.id) selectLesson(target);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [completedIds, lesson.id, selectLesson]);
+
   const handleCodeChange = useCallback((next: string) => {
     codeRef.current = next;
     setCode(next);

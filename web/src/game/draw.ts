@@ -1,5 +1,6 @@
 import type { GameState, PlantState, Tile } from '../types';
 import type { ActiveTile, Popup } from './replay';
+import type { Season } from './seasons';
 import {
   TAU,
   blade,
@@ -55,6 +56,10 @@ export interface SceneInput {
   popups: Popup[];
   animatePopups: boolean;
   hover: { x: number; y: number } | null;
+  /** Cosmetic season palette (defaults to summer, the original look). */
+  season?: Season;
+  /** Short drone speech-bubble line drawn above the lead drone. */
+  bubble?: string | null;
 }
 
 const pal = (dark: string, mid: string, light: string): [string, string, string] => [dark, mid, light];
@@ -84,6 +89,206 @@ const PAL = {
 };
 
 const SHADOW = 'rgba(46, 24, 6, 0.38)';
+
+interface GroundPalette {
+  soilSeam: string;
+  soilBase0: string;
+  soilBase1: string;
+  soilGroove0: string;
+  soilGroove1: string;
+  soilRidge0: string;
+  soilRidge1: string;
+  soilRidgePoly0: string;
+  soilRidgePoly1: string;
+  soilGlint: string;
+  soilBevelLight: string;
+  soilBevelDark: string;
+  grassSeam: string;
+  grassBaseA0: string;
+  grassBaseA1: string;
+  grassSide0: string;
+  grassSide1: string;
+  grassBaseB0: string;
+  grassBaseB1: string;
+  grassLeft0: string;
+  grassLeft1: string;
+  grassPatchLight: string;
+  grassPatchDark: string;
+  bladeA: string;
+  bladeB: string;
+  bladeC: string;
+  bladeD: string;
+  flowerA: string;
+  flowerB: string;
+  flowerLight: string;
+  flowerCenter: string;
+  cloverA: string;
+  cloverB: string;
+  cloverCore: string;
+  grassBevelLight: string;
+  grassBevelDark: string;
+}
+
+/**
+ * Seasonal ground colours, ported from the Electron edition's spring /
+ * summer / autumn / winter palettes. Summer is the identity palette (the
+ * original colours); the others recolour grassland and soil only — crop art,
+ * yields and rules never change. Parity 0 = alternating tile, 1 = even tile.
+ */
+const SEASON_GROUND: Record<Season, GroundPalette> = {
+  summer: {
+    soilSeam: '#6b3410',
+    soilBase0: '#9f521a',
+    soilBase1: '#a85a1d',
+    soilGroove0: '#6e320f',
+    soilGroove1: '#773711',
+    soilRidge0: '#b96925',
+    soilRidge1: '#c4732a',
+    soilRidgePoly0: '#c4732a',
+    soilRidgePoly1: '#ba6924',
+    soilGlint: 'rgba(240, 168, 82, 0.55)',
+    soilBevelLight: 'rgba(255, 190, 104, 0.28)',
+    soilBevelDark: 'rgba(58, 24, 4, 0.45)',
+    grassSeam: '#396210',
+    grassBaseA0: '#54951f',
+    grassBaseA1: '#5a9d22',
+    grassSide0: '#478117',
+    grassSide1: '#4c8a1b',
+    grassBaseB0: '#488318',
+    grassBaseB1: '#4d8b1c',
+    grassLeft0: '#5a9c24',
+    grassLeft1: '#60a628',
+    grassPatchLight: 'rgba(140, 190, 60, 0.24)',
+    grassPatchDark: 'rgba(38, 84, 12, 0.26)',
+    bladeA: '#83b531',
+    bladeB: '#9bcb3e',
+    bladeC: '#5f9120',
+    bladeD: '#6da126',
+    flowerA: '#8447c4',
+    flowerB: '#9c5fdd',
+    flowerLight: 'rgba(214, 178, 248, 0.75)',
+    flowerCenter: '#ffd766',
+    cloverA: '#b4da50',
+    cloverB: '#8fc236',
+    cloverCore: '#3d6f14',
+    grassBevelLight: 'rgba(212, 238, 128, 0.3)',
+    grassBevelDark: 'rgba(24, 56, 6, 0.42)',
+  },
+  spring: {
+    soilSeam: '#74441f',
+    soilBase0: '#ad672b',
+    soilBase1: '#b56e2f',
+    soilGroove0: '#7f4c24',
+    soilGroove1: '#865228',
+    soilRidge0: '#c98238',
+    soilRidge1: '#d18a3d',
+    soilRidgePoly0: '#d18a3d',
+    soilRidgePoly1: '#cc853a',
+    soilGlint: 'rgba(250, 198, 124, 0.55)',
+    soilBevelLight: 'rgba(255, 204, 132, 0.32)',
+    soilBevelDark: 'rgba(70, 32, 8, 0.42)',
+    grassSeam: '#4a7a22',
+    grassBaseA0: '#7dbf46',
+    grassBaseA1: '#85c74e',
+    grassSide0: '#69aa38',
+    grassSide1: '#70b13d',
+    grassBaseB0: '#73b440',
+    grassBaseB1: '#7abd48',
+    grassLeft0: '#93d45b',
+    grassLeft1: '#9bdc62',
+    grassPatchLight: 'rgba(202, 240, 138, 0.28)',
+    grassPatchDark: 'rgba(54, 112, 26, 0.22)',
+    bladeA: '#a7df62',
+    bladeB: '#bfee79',
+    bladeC: '#7ab744',
+    bladeD: '#88c44e',
+    flowerA: '#e27aa6',
+    flowerB: '#f2a4c6',
+    flowerLight: 'rgba(255, 224, 238, 0.82)',
+    flowerCenter: '#ffe27a',
+    cloverA: '#c8ec8a',
+    cloverB: '#a4d160',
+    cloverCore: '#4f8226',
+    grassBevelLight: 'rgba(232, 250, 168, 0.36)',
+    grassBevelDark: 'rgba(32, 70, 14, 0.4)',
+  },
+  autumn: {
+    soilSeam: '#5d2f11',
+    soilBase0: '#944b1d',
+    soilBase1: '#9c5120',
+    soilGroove0: '#633314',
+    soilGroove1: '#6b3917',
+    soilRidge0: '#a85c24',
+    soilRidge1: '#b06227',
+    soilRidgePoly0: '#b06227',
+    soilRidgePoly1: '#ab5f26',
+    soilGlint: 'rgba(236, 170, 88, 0.5)',
+    soilBevelLight: 'rgba(255, 186, 108, 0.28)',
+    soilBevelDark: 'rgba(48, 20, 4, 0.48)',
+    grassSeam: '#565414',
+    grassBaseA0: '#a48f33',
+    grassBaseA1: '#ad9839',
+    grassSide0: '#8a7728',
+    grassSide1: '#927f2c',
+    grassBaseB0: '#9a852f',
+    grassBaseB1: '#a18c35',
+    grassLeft0: '#c0aa4a',
+    grassLeft1: '#c9b252',
+    grassPatchLight: 'rgba(234, 210, 118, 0.26)',
+    grassPatchDark: 'rgba(92, 72, 18, 0.3)',
+    bladeA: '#c7ae4c',
+    bladeB: '#e0c662',
+    bladeC: '#9c8630',
+    bladeD: '#aa9338',
+    flowerA: '#c4662a',
+    flowerB: '#e08d3a',
+    flowerLight: 'rgba(255, 214, 152, 0.72)',
+    flowerCenter: '#ffe08a',
+    cloverA: '#d8c166',
+    cloverB: '#bca44a',
+    cloverCore: '#6d5a1e',
+    grassBevelLight: 'rgba(246, 228, 154, 0.32)',
+    grassBevelDark: 'rgba(62, 50, 12, 0.44)',
+  },
+  winter: {
+    soilSeam: '#57473b',
+    soilBase0: '#726052',
+    soilBase1: '#796658',
+    soilGroove0: '#4f4035',
+    soilGroove1: '#56463a',
+    soilRidge0: '#85725f',
+    soilRidge1: '#8d7a66',
+    soilRidgePoly0: '#8d7a66',
+    soilRidgePoly1: '#897663',
+    soilGlint: 'rgba(232, 240, 248, 0.42)',
+    soilBevelLight: 'rgba(236, 244, 252, 0.32)',
+    soilBevelDark: 'rgba(40, 30, 22, 0.45)',
+    grassSeam: '#9db2c0',
+    grassBaseA0: '#dbe8f0',
+    grassBaseA1: '#e4eef4',
+    grassSide0: '#c0d2df',
+    grassSide1: '#c6d8e4',
+    grassBaseB0: '#cfdfe9',
+    grassBaseB1: '#d6e4ed',
+    grassLeft0: '#eef5fa',
+    grassLeft1: '#f4f9fc',
+    grassPatchLight: 'rgba(255, 255, 255, 0.55)',
+    grassPatchDark: 'rgba(120, 152, 174, 0.24)',
+    bladeA: '#f5fbff',
+    bladeB: '#ffffff',
+    bladeC: '#bfd5e4',
+    bladeD: '#cbdeea',
+    flowerA: '#b84a4a',
+    flowerB: '#d86a6a',
+    flowerLight: 'rgba(255, 232, 232, 0.8)',
+    flowerCenter: '#f2f6fa',
+    cloverA: '#e8f3fa',
+    cloverB: '#d7e7f2',
+    cloverCore: '#93aec0',
+    grassBevelLight: 'rgba(255, 255, 255, 0.7)',
+    grassBevelDark: 'rgba(104, 130, 148, 0.36)',
+  },
+};
 
 export function getGeometry(width: number, height: number, size: number): FieldGeometry {
   const minSide = Math.min(width, height);
@@ -137,8 +342,108 @@ function drawBackdrop(_ctx: CanvasRenderingContext2D, _w: number, _h: number, _n
   // stays transparent and only the farm itself is painted.
 }
 
-/** Warm rim highlight + darker tone for the extruded edges. */
-function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry): void {
+interface FramePalette {
+  shadow: string;
+  dropFill: string;
+  top0: string;
+  top1: string;
+  top2: string;
+  sideLeft: string;
+  sideRight: string;
+  wall0: string;
+  wall1: string;
+  wall2: string;
+  wall3: string;
+  studShadow: string;
+  stud: string;
+  studShade: string;
+  lip: string;
+  base: string;
+  tray: string;
+}
+
+const SEASON_FRAME: Record<Season, FramePalette> = {
+  spring: {
+    shadow: 'rgba(18, 33, 43, 0.48)',
+    dropFill: '#7f4a1e',
+    top0: '#e8b065',
+    top1: '#cf9045',
+    top2: '#ac6c2f',
+    sideLeft: '#c0823a',
+    sideRight: '#87522a',
+    wall0: '#dca05a',
+    wall1: '#cc8a45',
+    wall2: '#b57335',
+    wall3: '#965c2a',
+    studShadow: 'rgba(78, 42, 12, 0.52)',
+    stud: '#e0aa63',
+    studShade: 'rgba(122, 70, 24, 0.36)',
+    lip: 'rgba(255, 232, 176, 0.6)',
+    base: 'rgba(68, 34, 10, 0.44)',
+    tray: '#94582a',
+  },
+  summer: {
+    shadow: 'rgba(18, 33, 43, 0.52)',
+    dropFill: '#7c4316',
+    top0: '#e0a44c',
+    top1: '#c78434',
+    top2: '#a36122',
+    sideLeft: '#b87428',
+    sideRight: '#7f4a1c',
+    wall0: '#d5903f',
+    wall1: '#c47c30',
+    wall2: '#ad6724',
+    wall3: '#8f511b',
+    studShadow: 'rgba(74, 37, 9, 0.55)',
+    stud: '#d79a4d',
+    studShade: 'rgba(116, 62, 18, 0.38)',
+    lip: 'rgba(255, 222, 154, 0.6)',
+    base: 'rgba(64, 30, 7, 0.45)',
+    tray: '#8c4d17',
+  },
+  autumn: {
+    shadow: 'rgba(16, 28, 36, 0.56)',
+    dropFill: '#6f3b12',
+    top0: '#cc9147',
+    top1: '#b0722e',
+    top2: '#8f541d',
+    sideLeft: '#a56725',
+    sideRight: '#6f3f16',
+    wall0: '#c07f36',
+    wall1: '#ae6d28',
+    wall2: '#985a1e',
+    wall3: '#7c4615',
+    studShadow: 'rgba(66, 32, 8, 0.55)',
+    stud: '#c48a43',
+    studShade: 'rgba(102, 54, 16, 0.4)',
+    lip: 'rgba(255, 218, 150, 0.58)',
+    base: 'rgba(56, 26, 6, 0.46)',
+    tray: '#7c4214',
+  },
+  winter: {
+    shadow: 'rgba(20, 34, 46, 0.44)',
+    dropFill: '#5a4c40',
+    top0: '#9a8a78',
+    top1: '#857564',
+    top2: '#6d5d4e',
+    sideLeft: '#7d6c59',
+    sideRight: '#564838',
+    wall0: '#93826f',
+    wall1: '#847361',
+    wall2: '#746452',
+    wall3: '#5f5141',
+    studShadow: 'rgba(44, 36, 28, 0.5)',
+    stud: '#a79884',
+    studShade: 'rgba(72, 60, 48, 0.4)',
+    lip: 'rgba(240, 248, 255, 0.62)',
+    base: 'rgba(36, 30, 24, 0.46)',
+    tray: '#5f5142',
+  },
+};
+
+/** Warm rim highlight + darker tone for the extruded edges (tinted by season). */
+function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry, season: Season = 'summer'): void {
+  const P = SEASON_FRAME[season];
   const { ox, oy, field, size } = geo;
   const wall = clamp(field * 0.072, 7, 30);
   const rim = clamp(field * 0.016, 3.5, 8);
@@ -149,19 +454,19 @@ function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry): void
 
   // Soft cast shadow floating below the slab.
   ctx.save();
-  ctx.shadowColor = 'rgba(18, 33, 43, 0.52)';
+  ctx.shadowColor = P.shadow;
   ctx.shadowBlur = Math.min(48, field * 0.08);
   ctx.shadowOffsetX = wall * 0.35;
   ctx.shadowOffsetY = wall * 1.05;
-  ctx.fillStyle = '#7c4316';
+  ctx.fillStyle = P.dropFill;
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0 + wall);
   ctx.restore();
 
   // Top face rim: warm packed soil around the tiles.
   const topGrad = ctx.createLinearGradient(x0, y0, x1, y1);
-  topGrad.addColorStop(0, '#e0a44c');
-  topGrad.addColorStop(0.55, '#c78434');
-  topGrad.addColorStop(1, '#a36122');
+  topGrad.addColorStop(0, P.top0);
+  topGrad.addColorStop(0.55, P.top1);
+  topGrad.addColorStop(1, P.top2);
   ctx.fillStyle = topGrad;
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
 
@@ -174,7 +479,7 @@ function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry): void
       [ox, oy + field + wall],
       [x0, y1 + wall],
     ],
-    '#b87428',
+    P.sideLeft,
   );
   poly(
     ctx,
@@ -184,15 +489,15 @@ function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry): void
       [ox + field, oy + field + wall],
       [x1, y1 + wall],
     ],
-    '#7f4a1c',
+    P.sideRight,
   );
 
-  // Front soil wall — the signature thick orange-tan slab edge.
+  // Front soil wall — the signature thick slab edge.
   const wallGrad = ctx.createLinearGradient(0, y1, 0, y1 + wall);
-  wallGrad.addColorStop(0, '#d5903f');
-  wallGrad.addColorStop(0.28, '#c47c30');
-  wallGrad.addColorStop(0.8, '#ad6724');
-  wallGrad.addColorStop(1, '#8f511b');
+  wallGrad.addColorStop(0, P.wall0);
+  wallGrad.addColorStop(0.28, P.wall1);
+  wallGrad.addColorStop(0.8, P.wall2);
+  wallGrad.addColorStop(1, P.wall3);
   ctx.fillStyle = wallGrad;
   ctx.beginPath();
   ctx.moveTo(x0, y1);
@@ -221,7 +526,7 @@ function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry): void
         [cx + halfTop + studW * 0.045, studY + wall * 0.09],
         [cx - halfTop + studW * 0.045, studY + wall * 0.09],
       ],
-      'rgba(74, 37, 9, 0.55)',
+      P.studShadow,
     );
     poly(
       ctx,
@@ -231,7 +536,7 @@ function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry): void
         [cx + halfBot, studY + studH],
         [cx - halfBot, studY + studH],
       ],
-      '#d79a4d',
+      P.stud,
     );
     poly(
       ctx,
@@ -241,18 +546,18 @@ function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry): void
         [cx + halfBot, studY + studH],
         [cx + halfBot * 0.25, studY + studH],
       ],
-      'rgba(116, 62, 18, 0.38)',
+      P.studShade,
     );
   }
 
   // Top lip highlight, wall base shadow and tile-bed outline.
-  ctx.fillStyle = 'rgba(255, 222, 154, 0.6)';
+  ctx.fillStyle = P.lip;
   ctx.fillRect(x0, y1 - 0.5, x1 - x0, Math.max(1.2, wall * 0.075));
-  ctx.fillStyle = 'rgba(64, 30, 7, 0.45)';
+  ctx.fillStyle = P.base;
   ctx.fillRect(x0, y1 + wall - Math.max(1.2, wall * 0.08), x1 - x0, Math.max(1.2, wall * 0.08));
 
   // Dark recess just inside the rim so tiles sit in a shallow tray.
-  ctx.fillStyle = '#8c4d17';
+  ctx.fillStyle = P.tray;
   ctx.fillRect(ox, oy, field, field);
 
   // Coordinate ticks around the field for small and medium farms.
@@ -289,7 +594,9 @@ function drawGround(
   s: number,
   tile: Tile,
   now: number,
+  season: Season = 'summer',
 ): void {
+  const P = SEASON_GROUND[season];
   const gap = s >= 20 ? Math.max(1.2, Math.min(2.4, s * 0.022)) : 0.6;
   const x0 = px + gap / 2;
   const y0 = py + gap / 2;
@@ -304,7 +611,7 @@ function drawGround(
   const cy = iy + iw / 2;
 
   // Recessed seam around every tile.
-  ctx.fillStyle = isSoil ? '#6b3410' : '#396210';
+  ctx.fillStyle = isSoil ? P.soilSeam : P.grassSeam;
   ctx.fillRect(x0, y0, w, w);
 
   // Clipped, faceted inner surface.
@@ -314,8 +621,8 @@ function drawGround(
   ctx.clip();
 
   if (isSoil) {
-    // Warm orange-brown ploughed soil with horizontal ridges.
-    ctx.fillStyle = parity ? '#a85a1d' : '#9f521a';
+    // Warm ploughed soil with horizontal ridges (hue follows the season).
+    ctx.fillStyle = parity ? P.soilBase1 : P.soilBase0;
     ctx.fillRect(ix, iy, iw, iw);
     const rows = s >= 150 ? 7 : s >= 80 ? 5 : s >= 36 ? 4 : s >= 22 ? 3 : 2;
     const rowH = iw / rows;
@@ -323,10 +630,10 @@ function drawGround(
       const ry = iy + k * rowH;
       const wob = (hash01(x * 5 + k, y * 7 + 2) - 0.5) * rowH * 0.1;
       // Dark furrow groove above each ridge.
-      ctx.fillStyle = parity ? '#773711' : '#6e320f';
+      ctx.fillStyle = parity ? P.soilGroove1 : P.soilGroove0;
       ctx.fillRect(ix - 2, ry - rowH * 0.04 + wob * 0.3, iw + 4, rowH * 0.34);
       // Sunlit ridge.
-      ctx.fillStyle = k % 2 === 0 ? '#c4732a' : '#b96925';
+      ctx.fillStyle = k % 2 === 0 ? P.soilRidge1 : P.soilRidge0;
       poly(
         ctx,
         [
@@ -335,7 +642,7 @@ function drawGround(
           [ix + iw + 2, ry + rowH * 0.78 - wob * 0.3],
           [ix - 2, ry + rowH * 0.82 + wob * 0.3],
         ],
-        k % 2 === 0 ? '#c4732a' : '#ba6924',
+        k % 2 === 0 ? P.soilRidgePoly1 : P.soilRidgePoly0,
       );
       // Small clod glints along the ridge.
       if (s >= 34) {
@@ -352,19 +659,19 @@ function drawGround(
               [gx + gw, gy + rowH * 0.07],
               [gx + gw * 0.3, gy + rowH * 0.2],
             ],
-            'rgba(240, 168, 82, 0.55)',
+            P.soilGlint,
           );
         }
       }
     }
   } else {
-    // Vivid low-poly grassland.
-    const baseA = parity ? '#5a9d22' : '#54951f';
-    const baseB = parity ? '#4d8b1c' : '#488318';
+    // Vivid low-poly grassland, tinted by the season.
+    const baseA = parity ? P.grassBaseA1 : P.grassBaseA0;
+    const baseB = parity ? P.grassBaseB1 : P.grassBaseB0;
     poly(ctx, [[ix, iy], [ix + iw, iy], [cx, cy]], baseA);
-    poly(ctx, [[ix + iw, iy], [ix + iw, iy + iw], [cx, cy]], parity ? '#4c8a1b' : '#478117');
+    poly(ctx, [[ix + iw, iy], [ix + iw, iy + iw], [cx, cy]], parity ? P.grassSide1 : P.grassSide0);
     poly(ctx, [[ix + iw, iy + iw], [ix, iy + iw], [cx, cy]], baseB);
-    poly(ctx, [[ix, iy + iw], [ix, iy], [cx, cy]], parity ? '#60a628' : '#5a9c24');
+    poly(ctx, [[ix, iy + iw], [ix, iy], [cx, cy]], parity ? P.grassLeft1 : P.grassLeft0);
 
     // Subtle faceted patches.
     if (s >= 26) {
@@ -377,7 +684,7 @@ function drawGround(
           [ix + iw * (0.42 + p2 * 0.2), iy + iw * 0.02],
           [ix + iw * (0.3 + p1 * 0.2), iy + iw * (0.34 + p2 * 0.18)],
         ],
-        'rgba(140, 190, 60, 0.24)',
+        P.grassPatchLight,
       );
       poly(
         ctx,
@@ -386,7 +693,7 @@ function drawGround(
           [ix + iw * 0.98, iy + iw * (0.55 + p1 * 0.3)],
           [ix + iw * 0.9, iy + iw * 0.96],
         ],
-        'rgba(38, 84, 12, 0.26)',
+        P.grassPatchDark,
       );
     }
 
@@ -399,12 +706,12 @@ function drawGround(
         const h = iw * (0.035 + hash01(k + x, y + k) * 0.035);
         const wd = h * 0.62;
         const sway = Math.sin(now * 0.0014 + x * 1.3 + y * 1.7 + k) * h * 0.24;
-        poly(ctx, [[tx - wd, ty], [tx + wd, ty], [tx + sway, ty - h]], k % 2 ? '#83b531' : '#9bcb3e');
-        poly(ctx, [[tx, ty], [tx + wd, ty], [tx + sway, ty - h]], k % 3 === 0 ? '#5f9120' : '#6da126');
+        poly(ctx, [[tx - wd, ty], [tx + wd, ty], [tx + sway, ty - h]], k % 2 ? P.bladeA : P.bladeB);
+        poly(ctx, [[tx, ty], [tx + wd, ty], [tx + sway, ty - h]], k % 3 === 0 ? P.bladeC : P.bladeD);
       }
     }
 
-    // Purple wild flowers — the signature dots of a grassland tile.
+    // Seasonal wild flowers — the signature dots of a grassland tile.
     if (s >= 44) {
       const hasPlant = !!tile.plant;
       const flowers = s >= 140 ? (hasPlant ? 4 : 7) : s >= 80 ? (hasPlant ? 3 : 5) : hasPlant ? 1 : 3;
@@ -417,10 +724,10 @@ function drawGround(
           const a = rot + (p / 5) * TAU;
           const pxx = fx + Math.cos(a) * fr;
           const pyy = fy + Math.sin(a) * fr * 0.82;
-          diamond(ctx, pxx, pyy, fr * 0.62, fr * 0.5, p % 2 ? '#8447c4' : '#9c5fdd');
-          diamond(ctx, pxx - fr * 0.12, pyy - fr * 0.12, fr * 0.26, fr * 0.22, 'rgba(214, 178, 248, 0.75)');
+          diamond(ctx, pxx, pyy, fr * 0.62, fr * 0.5, p % 2 ? P.flowerA : P.flowerB);
+          diamond(ctx, pxx - fr * 0.12, pyy - fr * 0.12, fr * 0.26, fr * 0.22, P.flowerLight);
         }
-        diamond(ctx, fx, fy, fr * 0.34, fr * 0.3, '#ffd766');
+        diamond(ctx, fx, fy, fr * 0.34, fr * 0.3, P.flowerCenter);
       }
     }
 
@@ -433,9 +740,9 @@ function drawGround(
         const r = iw * 0.03 * (0.8 + hash01(k + 1, x * 2 + y) * 0.5);
         for (let p = 0; p < 4; p++) {
           const a = p * (Math.PI / 2) + 0.4;
-          diamond(ctx, sx + Math.cos(a) * r * 0.8, sy + Math.sin(a) * r * 0.64, r * 0.6, r * 0.42, p % 2 ? '#b4da50' : '#8fc236');
+          diamond(ctx, sx + Math.cos(a) * r * 0.8, sy + Math.sin(a) * r * 0.64, r * 0.6, r * 0.42, p % 2 ? P.cloverA : P.cloverB);
         }
-        diamond(ctx, sx, sy, r * 0.28, r * 0.24, '#3d6f14');
+        diamond(ctx, sx, sy, r * 0.28, r * 0.24, P.cloverCore);
       }
     }
   }
@@ -476,14 +783,14 @@ function drawGround(
   ctx.restore();
 
   // Bevel: bright top/left edge, shaded bottom/right edge.
-  ctx.strokeStyle = isSoil ? 'rgba(255, 190, 104, 0.28)' : 'rgba(212, 238, 128, 0.3)';
+  ctx.strokeStyle = isSoil ? P.soilBevelLight : P.grassBevelLight;
   ctx.lineWidth = Math.max(0.7, Math.min(1.6, s * 0.018));
   ctx.beginPath();
   ctx.moveTo(x0 + 0.4, y0 + w - 0.4);
   ctx.lineTo(x0 + 0.4, y0 + 0.4);
   ctx.lineTo(x0 + w - 0.4, y0 + 0.4);
   ctx.stroke();
-  ctx.strokeStyle = isSoil ? 'rgba(58, 24, 4, 0.45)' : 'rgba(24, 56, 6, 0.42)';
+  ctx.strokeStyle = isSoil ? P.soilBevelDark : P.grassBevelDark;
   ctx.beginPath();
   ctx.moveTo(x0 + w - 0.4, y0 + 0.4);
   ctx.lineTo(x0 + w - 0.4, y0 + w - 0.4);
@@ -1950,16 +2257,23 @@ const blit = (
   ctx.drawImage(c, x, y, c.width / dpr, c.height / dpr);
 };
 
-/** Cached ground tile: 8 terrain patterns × 5 moisture steps × 2 parity. */
-function groundSprite(tile: Tile, x: number, y: number, s: number, dpr: number): HTMLCanvasElement {
+/** Cached ground tile: seasonal colours × terrain patterns × 5 moisture steps × 2 parity. */
+function groundSprite(
+  tile: Tile,
+  x: number,
+  y: number,
+  s: number,
+  dpr: number,
+  season: Season,
+): HTMLCanvasElement {
   const parity = (x + y) % 2;
   const v = (x * 7 + y * 3) % 4; // 4 tuft/pebble variations
   const water = Math.round(clamp(tile.water, 0, 1) * 4) / 4; // matches the 4-pip gauge
   return cached(
-    `g|${tile.ground}|${parity}|${v}|${water}|${!!tile.plant}`,
+    `g|${season}|${tile.ground}|${parity}|${v}|${water}|${!!tile.plant}`,
     s,
     dpr,
-    (g) => drawGround(g, 0, 0, v * 2, parity, s, { ...tile, water }, 0),
+    (g) => drawGround(g, 0, 0, v * 2, parity, s, { ...tile, water }, 0, season),
   );
 }
 
@@ -1981,15 +2295,16 @@ function plantSprite(
 let bg: HTMLCanvasElement | undefined;
 let bgKey = '';
 
-/** Backdrop + chamfered field frame are static per size/DPR; drop the per-frame shadow blur. */
+/** Backdrop + chamfered field frame are static per size/DPR/season; drop the per-frame shadow blur. */
 function drawStatic(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   geo: FieldGeometry,
   dpr: number,
+  season: Season = 'summer',
 ): void {
-  const key = `${w}|${h}|${geo.size}|${dpr}`;
+  const key = `${w}|${h}|${geo.size}|${dpr}|${season}`;
   if (!bg || key !== bgKey) {
     bg = document.createElement('canvas');
     bg.width = Math.round(w * dpr);
@@ -1997,10 +2312,203 @@ function drawStatic(
     const g = bg.getContext('2d')!;
     g.scale(dpr, dpr);
     drawBackdrop(g, w, h, 0);
-    drawFieldFrame(g, geo);
+    drawFieldFrame(g, geo, season);
     bgKey = key;
   }
   ctx.drawImage(bg, 0, 0, w, h);
+}
+
+// ---------------------------------------------------------------------------
+// Seasonal ambient particles & speech bubble
+// ---------------------------------------------------------------------------
+
+interface SeasonFx {
+  count: number;
+  colors: string[];
+  fall: number;
+  sway: number;
+  size: number;
+  leaf: boolean;
+}
+
+/** Cheap drifting particles for the non-summer seasons (summer stays clean). */
+const SEASON_FX: Record<Exclude<Season, 'summer'>, SeasonFx> = {
+  spring: {
+    count: 14,
+    colors: ['#ffd9e8', '#f7a8c8', '#ffffff', '#ffe9c9'],
+    fall: 0.000022,
+    sway: 0.06,
+    size: 0.011,
+    leaf: true,
+  },
+  autumn: {
+    count: 15,
+    colors: ['#e0973a', '#c86428', '#f0c15a', '#a84a20'],
+    fall: 0.000036,
+    sway: 0.085,
+    size: 0.016,
+    leaf: true,
+  },
+  winter: {
+    count: 36,
+    colors: ['#ffffff', '#e8f3fb', '#cfe3f1'],
+    fall: 0.000027,
+    sway: 0.04,
+    size: 0.008,
+    leaf: false,
+  },
+};
+
+function drawSeasonFx(
+  ctx: CanvasRenderingContext2D,
+  geo: FieldGeometry,
+  season: Season,
+  now: number,
+): void {
+  if (season === 'summer') return;
+  const fx = SEASON_FX[season];
+  const { ox, oy, field } = geo;
+  const reduced = typeof document !== 'undefined' && document.documentElement.dataset.reduceMotion === 'true';
+  const t = reduced ? 0 : now;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ox, oy, field, field);
+  ctx.clip();
+  for (let i = 0; i < fx.count; i++) {
+    const speed = 0.75 + hash01(i * 7 + 1, 13) * 0.7;
+    const phase = hash01(i * 5 + 3, 29);
+    const baseX = hash01(i * 11 + 2, 41);
+    const yNorm = (phase + t * fx.fall * speed) % 1;
+    const xNorm = (((baseX + Math.sin(t * 0.0007 * speed + i * 1.9) * fx.sway) % 1) + 1) % 1;
+    const px = ox + xNorm * field;
+    const py = oy + yNorm * field;
+    const size = field * fx.size * (0.75 + hash01(i * 3 + 9, 7) * 0.6);
+    const color = fx.colors[i % fx.colors.length];
+    ctx.globalAlpha = season === 'winter' ? 0.86 : 0.8;
+    if (fx.leaf) {
+      const rot = t * 0.0012 * speed + i;
+      const dx = Math.cos(rot) * size;
+      const dy = Math.sin(rot) * size * 0.55;
+      poly(ctx, [[px, py - size * 0.8], [px + dx, py], [px, py + size * 0.8], [px - dx, py]], color);
+    } else {
+      diamond(ctx, px, py, size, size * (0.72 + 0.18 * Math.sin(t * 0.002 + i)), color);
+    }
+  }
+  ctx.restore();
+}
+
+function wrapBubbleText(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const attempt = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(attempt).width > maxW) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = attempt;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length > 3) {
+    lines.length = 3;
+    let last = lines[2];
+    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxW) last = last.slice(0, -1);
+    lines[2] = `${last}…`;
+  }
+  return lines;
+}
+
+/**
+ * Drone speech bubble — ported from the Electron edition's bubble attached to
+ * the drone. Drawn as chamfered cream paper with a dark outline, a gold top
+ * stripe and a tail pointing at the lead drone. Clamped inside the canvas.
+ */
+function drawSpeechBubble(
+  ctx: CanvasRenderingContext2D,
+  geo: FieldGeometry,
+  drones: DrawDrone[],
+  text: string,
+  width: number,
+  height: number,
+): void {
+  const trimmed = text.trim();
+  if (!trimmed) return;
+  const lead = drones.find((d) => d.id === 0) ?? drones[0];
+  const { ox, oy, cell, size } = geo;
+  const tx = lead ? lead.fx ?? lead.x : (size - 1) / 2;
+  const ty = lead ? lead.fy ?? lead.y : size / 2;
+  const droneX = ox + (tx + 0.5) * cell;
+  const droneY = oy + (size - 1 - ty + 0.5) * cell;
+  const r = clamp(cell * 0.235, 8.5, 32);
+
+  ctx.save();
+  const fs = width < 380 ? 10.5 : 11.5;
+  ctx.font = `700 ${fs}px "JetBrains Mono Variable", ui-monospace, monospace`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const maxW = Math.min(280, Math.max(120, width - 28));
+  const lines = wrapBubbleText(ctx, trimmed, maxW - 22);
+  const textW = lines.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
+  const lh = fs * 1.38;
+  const padX = 11;
+  const padY = 8;
+  const bw = Math.min(maxW, textW + padX * 2);
+  const bh = lines.length * lh + padY * 2;
+  const bx = clamp(droneX - bw / 2, 6, Math.max(6, width - bw - 6));
+  let by = droneY - r * 2.3 - bh;
+  let above = true;
+  if (by < 6) {
+    above = false;
+    by = droneY + r * 2.1;
+  }
+  by = clamp(by, 6, Math.max(6, height - bh - 6));
+  const tailBaseY = above ? by + bh : by;
+  const tailTipX = clamp(droneX, bx + 16, bx + bw - 16);
+  const tailTipY = above ? Math.max(by + bh + 12, droneY - r * 1.2) : Math.min(by - 12, droneY + r * 1.2);
+
+  // Tail first so the bubble body hides the shared edge cleanly.
+  ctx.beginPath();
+  ctx.moveTo(tailTipX - 7, tailBaseY);
+  ctx.lineTo(tailTipX + 7, tailBaseY);
+  ctx.lineTo(tailTipX, tailTipY);
+  ctx.closePath();
+  ctx.fillStyle = '#f7efdc';
+  ctx.fill();
+  ctx.strokeStyle = '#2b2b2b';
+  ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Cream paper note with soft shadow.
+  const cut = 6;
+  ctx.save();
+  ctx.shadowColor = 'rgba(10, 20, 28, 0.45)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 4;
+  chamferPath(ctx, bx, by, bw, bh, cut);
+  ctx.fillStyle = '#f7efdc';
+  ctx.fill();
+  ctx.restore();
+  chamferPath(ctx, bx, by, bw, bh, cut);
+  ctx.strokeStyle = '#2b2b2b';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Gold accent stripe along the top edge.
+  ctx.save();
+  chamferPath(ctx, bx, by, bw, bh, cut);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(244, 201, 93, 0.62)';
+  ctx.fillRect(bx, by, bw, 4);
+  ctx.restore();
+
+  ctx.fillStyle = '#242424';
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], bx + padX, by + padY + lh * (i + 0.5) + 1);
+  }
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------
@@ -2023,9 +2531,10 @@ export function drawScene(input: SceneInput): void {
   const { ctx, width, height, now, state } = input;
   ctx.clearRect(0, 0, width, height);
   const size = state.size;
+  const season = input.season ?? 'summer';
   const geo = getGeometry(width, height, size);
   const dpr = ctx.getTransform().a || 1;
-  drawStatic(ctx, width, height, geo, dpr);
+  drawStatic(ctx, width, height, geo, dpr, season);
 
   const { ox, oy, cell } = geo;
   // Keep live sway/twinkle on 1×1–4×4 fields; bigger fields blit cached
@@ -2040,9 +2549,9 @@ export function drawScene(input: SceneInput): void {
     const py = oy + (size - 1 - y) * cell;
     const tile = state.tiles[i];
     if (useSprites) {
-      blit(ctx, groundSprite(tile, x, y, cell, dpr), px, py, dpr);
+      blit(ctx, groundSprite(tile, x, y, cell, dpr, season), px, py, dpr);
     } else {
-      drawGround(ctx, px, py, x, y, cell, tile, now);
+      drawGround(ctx, px, py, x, y, cell, tile, now, season);
     }
   }
 
@@ -2145,10 +2654,15 @@ export function drawScene(input: SceneInput): void {
     drawActiveTiles(ctx, geo, input.activeTiles, now);
   }
 
+  // Seasonal weather drifts across the field above the crops.
+  if (season !== 'summer') drawSeasonFx(ctx, geo, season, now);
+
   const drones = sanitizeDrones(input.drones, size);
   // Draw helper drones first and the lead drone last so it stays readable.
   const sorted = [...drones].sort((a, b) => (a.id === 0 ? 1 : 0) - (b.id === 0 ? 1 : 0));
   for (const drone of sorted) drawDrone(ctx, geo, drone, now);
+
+  if (input.bubble) drawSpeechBubble(ctx, geo, drones, input.bubble, width, height);
 
   if (input.hover) drawHover(ctx, geo, input.hover);
   if (input.animatePopups && input.popups.length) {

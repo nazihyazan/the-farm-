@@ -210,6 +210,32 @@ export function Trials({ catalog, medals, onMedal, onResetProgress, onClose }: T
     setMapOpen(false);
   }, []);
 
+  // Alt+←/→ steps through unlocked trials without leaving the editor
+  // (ported from the Electron edition; plain arrows stay with the editor).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const unlocked = TRIALS.filter((item) => isTrialUnlocked(item.id, medals));
+      if (!unlocked.length) return;
+      const current = unlocked.findIndex((item) => item.id === trial.id);
+      const targetIndex =
+        e.key === 'ArrowLeft'
+          ? current <= 0
+            ? 0
+            : current - 1
+          : current < 0
+            ? 0
+            : Math.min(unlocked.length - 1, current + 1);
+      const target = unlocked[targetIndex];
+      if (target && target.id !== trial.id) selectTrial(target);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [medals, trial.id, selectTrial]);
+
   const handleCodeChange = useCallback((next: string) => {
     codeRef.current = next;
     setCode(next);
