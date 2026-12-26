@@ -24,6 +24,18 @@ export interface DronePose {
   squash: number;
   /** Downward action dip in tile units. */
   dip: number;
+  /** Screen-space travel heading in radians (0 = right, +PI/2 = toward camera). */
+  heading: number;
+  /** 0..1 visual altitude cue for hops, fly-ins and scanning. */
+  lift: number;
+  /** Ground speed in tiles per simulated second (0 while hovering). */
+  speed: number;
+  /** Active API kind ('' when moving or idle). */
+  action: string;
+  /** 0..1 progress through the active call. */
+  actionProgress: number;
+  /** True while cruising between tiles or flying in/out. */
+  moving: boolean;
 }
 
 export interface ActiveTile {
@@ -120,6 +132,8 @@ const EPS = 1e-9;
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const lerpNum = (a: number, b: number, t: number): number => a + (b - a) * t;
 const smoothstep = (t: number): number => t * t * (3 - 2 * t);
+/** Default screen heading: nose toward the camera (down-screen). */
+const IDLE_HEADING = Math.PI / 2;
 
 function isMoveStep(step: TraceStep): boolean {
   return step.api === 'move_dir' && (step.from_x !== step.to_x || step.from_y !== step.to_y);
@@ -476,50 +490,105 @@ export class ReplayEngine {
     fy: number;
     squash: number;
     dip: number;
+    heading: number;
+    lift: number;
+    speed: number;
+    action: string;
+    actionProgress: number;
+    moving: boolean;
     activeStep: TraceStep | null;
   } {
+    const idle = {
+      heading: IDLE_HEADING,
+      lift: 0,
+      speed: 0,
+      action: '',
+      actionProgress: 0,
+      moving: false,
+      activeStep: null as TraceStep | null,
+    };
     if (!track.isLead && s < track.spawnT) {
-      return { x: track.spawnX, y: track.spawnY, fx: track.spawnX, fy: track.spawnY, squash: 1, dip: 0, activeStep: null };
+      return { x: track.spawnX, y: track.spawnY, fx: track.spawnX, fy: track.spawnY, squash: 1, dip: 0, ...idle };
     }
     if (track.leaveT != null && s >= track.leaveT) {
-      return { x: track.leaveX, y: track.leaveY, fx: track.leaveX, fy: track.leaveY, squash: 1, dip: 0, activeStep: null };
+      return { x: track.leaveX, y: track.leaveY, fx: track.leaveX, fy: track.leaveY, squash: 1, dip: 0, ...idle };
     }
     const steps = track.steps;
     if (!steps.length) {
-      return { x: track.spawnX, y: track.spawnY, fx: track.spawnX, fy: track.spawnY, squash: 1, dip: 0, activeStep: null };
+      return { x: track.spawnX, y: track.spawnY, fx: track.spawnX, fy: track.spawnY, squash: 1, dip: 0, ...idle };
     }
     const idx = lastStartedIndex(steps, s);
     if (idx < 0) {
-      return { x: track.spawnX, y: track.spawnY, fx: track.spawnX, fy: track.spawnY, squash: 1, dip: 0, activeStep: null };
+      return { x: track.spawnX, y: track.spawnY, fx: track.spawnX, fy: track.spawnY, squash: 1, dip: 0, ...idle };
     }
     const cur = steps[idx];
     const active = s < cur.t1 - EPS;
     if (!active) {
-      return { x: cur.to_x, y: cur.to_y, fx: cur.to_x, fy: cur.to_y, squash: 1, dip: 0, activeStep: null };
+      return { x: cur.to_x, y: cur.to_y, fx: cur.to_x, fy: cur.to_y, squash: 1, dip: 0, ...idle };
     }
     const u = clamp01((s - cur.t0) / Math.max(EPS, cur.t1 - cur.t0));
+    const dur = Math.max(EPS, cur.t1 - cur.t0);
     if (isMoveStep(cur)) {
-      const e = smoothstep(u);
-      const lift = Math.sin(Math.PI * u);
+      // Curved hop path: the continuous visual track bows sideways while still
+      // landing exactly on the logical destination tile.
+      const dx = cur.to_x - cur.from_x;
+      const dy = cur.to_y - cur.from_y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const bowAmp = Math.min(0.24, dist * 0.085);
+      const bowSign = Math.sin(cur.from_x * 1.731 + cur.to_y * 2.417 + cur.to_x * 0.919) >= 0 ? 1 : -1;
+      const trackAt = (t: number): [number, number] => {
+        const e = smoothstep(t);
+        const b = Math.sin(Math.PI * t) * bowAmp * bowSign;
+        return [lerpNum(cur.from_x, cur.to_x, e) + (-dy / dist) * b, lerpNum(cur.from_y, cur.to_y, e) + (dx / dist) * b];
+      };
+      const [fx, fy] = trackAt(u);
+      const [ax, ay] = trackAt(Math.max(0, u - 0.03));
+      const [bx, by] = trackAt(Math.min(1, u + 0.03));
+      const heading = Math.abs(bx - ax) + Math.abs(by - ay) > 1e-5 ? Math.atan2(-(by - ay), bx - ax) : Math.atan2(-dy, dx);
+      const hop = Math.sin(Math.PI * u);
       return {
         x: cur.to_x,
         y: cur.to_y,
-        fx: lerpNum(cur.from_x, cur.to_x, e),
-        fy: lerpNum(cur.from_y, cur.to_y, e),
-        squash: 1 + 0.045 * lift,
+        fx,
+        fy,
+        squash: 1 + 0.03 * hop,
         dip: 0,
+        heading,
+        lift: hop,
+        speed: dist / dur,
+        action: '',
+        actionProgress: u,
+        moving: true,
         activeStep: cur,
       };
     }
-    // Non-move calls: hold the tile and pulse in place.
+    // Non-move calls: lunge slightly toward the worked tile, hover and gimbal down.
+    const tdx = cur.to_x - cur.from_x;
+    const tdy = cur.to_y - cur.from_y;
+    const tdist = Math.hypot(tdx, tdy);
+    const hasTarget = tdist > 0.05;
     const pulse = cur.kind === 'sense' ? 0 : Math.sin(Math.PI * u);
+    const toward = hasTarget && cur.kind !== 'sense' ? Math.sin(Math.PI * u) * Math.min(0.30, tdist * 0.26) : 0;
+    const fx = cur.from_x + (hasTarget ? (tdx / tdist) * toward : 0);
+    const fy = cur.from_y + (hasTarget ? (tdy / tdist) * toward : 0);
+    const heading = hasTarget ? Math.atan2(-tdy, tdx) : IDLE_HEADING;
+    const lift = cur.kind === 'sense' ? 0.3 + 0.1 * Math.sin(Math.PI * u) : 0.16 * pulse;
+    const speed = hasTarget
+      ? (Math.min(0.30, tdist * 0.26) * Math.PI * Math.abs(Math.cos(Math.PI * u))) / dur
+      : 0;
     return {
       x: cur.from_x,
       y: cur.from_y,
-      fx: cur.from_x,
-      fy: cur.from_y,
-      squash: 1 - 0.085 * pulse,
-      dip: 0.07 * pulse,
+      fx,
+      fy,
+      squash: 1 - 0.07 * pulse,
+      dip: 0.06 * pulse,
+      heading,
+      lift,
+      speed,
+      action: cur.kind,
+      actionProgress: u,
+      moving: false,
       activeStep: cur,
     };
   }
@@ -536,7 +605,22 @@ export class ReplayEngine {
 
     if (this.trace.length === 0) {
       for (const [id, pos] of this.fallback.entries()) {
-        drones.push({ id, x: pos.x, y: pos.y, fx: pos.x, fy: pos.y, alpha: 1, squash: 1, dip: 0 });
+        drones.push({
+          id,
+          x: pos.x,
+          y: pos.y,
+          fx: pos.x,
+          fy: pos.y,
+          alpha: 1,
+          squash: 1,
+          dip: 0,
+          heading: IDLE_HEADING,
+          lift: 0,
+          speed: 0,
+          action: '',
+          actionProgress: 0,
+          moving: false,
+        });
       }
       return { drones, activeTiles };
     }
@@ -548,6 +632,11 @@ export class ReplayEngine {
       }
       const pose = this.sampleTrack(track, s);
       let { fx, fy } = pose;
+      let heading = pose.heading;
+      let lift = pose.lift;
+      let speed = pose.speed;
+      let moving = pose.moving;
+      let action = pose.action;
       let alpha = 1;
       if (!track.isLead) {
         // Fly in from off-field right after spawn. Very short-lived helpers
@@ -559,20 +648,53 @@ export class ReplayEngine {
         if (enterDur > EPS && s < track.spawnT + enterDur) {
           const u = clamp01((s - track.spawnT) / enterDur);
           const e = 1 - Math.pow(1 - u, 3);
-          fx = lerpNum(offX, fx, e);
-          fy = lerpNum(offY, fy, e);
+          const dx = pose.fx - offX;
+          const dy = pose.fy - offY;
+          const dist = Math.hypot(dx, dy) || 1;
+          const arc = Math.sin(Math.PI * u) * Math.min(0.6, dist * 0.06);
+          fx = lerpNum(offX, pose.fx, e) + (-dy / dist) * arc;
+          fy = lerpNum(offY, pose.fy, e) + (dx / dist) * arc;
+          heading = Math.atan2(-(fy - offY), fx - offX);
+          lift = Math.max(lift, Math.sin(Math.PI * u) * 0.85);
+          speed = Math.max(speed, (dist * 2.6 * Math.max(0.15, 1 - u)) / enterDur);
+          moving = true;
+          action = '';
           alpha = clamp01(0.25 + u * 2.5);
         }
         // Fly out to off-field after finishing the task.
         if (track.leaveT != null && s >= track.leaveT) {
           const u = clamp01((s - track.leaveT) / DRONE_LEAVE_SECONDS);
           const e = u * u;
-          fx = lerpNum(pose.fx, offX, e);
-          fy = lerpNum(pose.fy, offY, e);
+          const dx = offX - pose.fx;
+          const dy = offY - pose.fy;
+          const dist = Math.hypot(dx, dy) || 1;
+          const arc = Math.sin(Math.PI * u) * Math.min(0.7, dist * 0.05);
+          fx = lerpNum(pose.fx, offX, e) + (-dy / dist) * arc;
+          fy = lerpNum(pose.fy, offY, e) + (dx / dist) * arc;
+          heading = Math.atan2(-(fy - pose.fy), fx - pose.fx);
+          lift = Math.max(lift, Math.sin(Math.PI * u) * 0.9);
+          speed = Math.max(speed, (dist * 2.2 * Math.max(0.15, u)) / DRONE_LEAVE_SECONDS);
+          moving = true;
+          action = '';
           alpha = u > 0.85 ? clamp01((1 - u) / 0.15) : 1;
         }
       }
-      drones.push({ id: track.id, x: pose.x, y: pose.y, fx, fy, alpha, squash: pose.squash, dip: pose.dip });
+      drones.push({
+        id: track.id,
+        x: pose.x,
+        y: pose.y,
+        fx,
+        fy,
+        alpha,
+        squash: pose.squash,
+        dip: pose.dip,
+        heading,
+        lift,
+        speed,
+        action,
+        actionProgress: pose.actionProgress,
+        moving,
+      });
       if (pose.activeStep) {
         const key = `${pose.activeStep.to_x},${pose.activeStep.to_y}`;
         if (!seen.has(key)) {
@@ -594,7 +716,22 @@ export class ReplayEngine {
     const lead = this.tracks.get(0);
     if (!lead || !lead.steps.length) {
       const fb = this.fallback.get(0);
-      return [{ id: 0, x: fb?.x ?? 0, y: fb?.y ?? 0, fx: fb?.x ?? 0, fy: fb?.y ?? 0, alpha: 1, squash: 1, dip: 0 }];
+      return [{
+        id: 0,
+        x: fb?.x ?? 0,
+        y: fb?.y ?? 0,
+        fx: fb?.x ?? 0,
+        fy: fb?.y ?? 0,
+        alpha: 1,
+        squash: 1,
+        dip: 0,
+        heading: IDLE_HEADING,
+        lift: 0,
+        speed: 0,
+        action: '',
+        actionProgress: 0,
+        moving: false,
+      }];
     }
     const last = lead.steps[lead.steps.length - 1];
     const pose = this.sampleTrack(lead, this.endTime);
@@ -608,6 +745,12 @@ export class ReplayEngine {
         alpha: 1,
         squash: 1,
         dip: 0,
+        heading: IDLE_HEADING,
+        lift: 0,
+        speed: 0,
+        action: '',
+        actionProgress: 0,
+        moving: false,
       },
     ];
   }

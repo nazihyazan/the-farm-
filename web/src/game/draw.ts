@@ -1,6 +1,19 @@
 import type { GameState, PlantState, Tile } from '../types';
 import type { ActiveTile, Popup } from './replay';
 import type { Season } from './seasons';
+import { fieldArt, frameArtVersion, groundArtVersion } from './fieldArt';
+import {
+  SPRITE_META,
+  droneAtlas,
+  droneArtToken,
+  plantArtToken,
+  plantAtlas,
+  plantStageColumn,
+  plantVariantCount,
+  shadowArtToken,
+  shadowAtlas,
+  shadowAtlasRow,
+} from './spriteArt';
 import {
   TAU,
   blade,
@@ -41,6 +54,18 @@ export interface DrawDrone {
   squash?: number;
   /** Downward action dip in tile units. */
   dip?: number;
+  /** Screen-space travel heading in radians (0 = right, +PI/2 = toward camera). */
+  heading?: number;
+  /** 0..1 altitude cue (hops, fly-ins, scanning). */
+  lift?: number;
+  /** Ground speed in tiles per simulated second. */
+  speed?: number;
+  /** Active API kind ('' while flying or idle). */
+  action?: string;
+  /** 0..1 progress through the active call. */
+  actionProgress?: number;
+  /** True while cruising between tiles or flying in/out. */
+  moving?: boolean;
 }
 
 export interface SceneInput {
@@ -470,6 +495,36 @@ function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry, seaso
   ctx.fillStyle = topGrad;
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
 
+  // Blender-baked rim texture (packed earth, pebbles, seasonal dress) tiled
+  // around the rim band, with a warm top-left / cool bottom-right shade.
+  const rimImg = fieldArt(season, 'rim');
+  if (rimImg) {
+    const tilePx = Math.max(44, field * 0.17);
+    const sc = tilePx / rimImg.naturalWidth;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y0, x1 - x0, y1 - y0);
+    ctx.rect(ox, oy, field, field);
+    ctx.clip('evenodd');
+    const pat = ctx.createPattern(rimImg, 'repeat');
+    if (pat) {
+      ctx.save();
+      ctx.translate(x0, y0);
+      ctx.scale(sc, sc);
+      ctx.globalAlpha = 0.93;
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, (x1 - x0) / sc, (y1 - y0) / sc);
+      ctx.restore();
+    }
+    const rimShade = ctx.createLinearGradient(x0, y0, x1, y1);
+    rimShade.addColorStop(0, 'rgba(255, 238, 196, 0.2)');
+    rimShade.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+    rimShade.addColorStop(1, 'rgba(34, 16, 4, 0.28)');
+    ctx.fillStyle = rimShade;
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.restore();
+  }
+
   // Side faces: pale left bevel, deep right face.
   poly(
     ctx,
@@ -506,6 +561,27 @@ function drawFieldFrame(ctx: CanvasRenderingContext2D, geo: FieldGeometry, seaso
   ctx.lineTo(x0, y1 + wall);
   ctx.closePath();
   ctx.fill();
+
+  // Blender-baked soil-wall cross-section (strata, stones, roots, snow/leaves)
+  // drawn over the seasonal gradient, then embossed top highlight / base shade.
+  const wallImg = fieldArt(season, 'wall');
+  if (wallImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y1, x1 - x0, wall);
+    ctx.clip();
+    ctx.globalAlpha = 0.95;
+    ctx.drawImage(wallImg, x0, y1, x1 - x0, wall);
+    ctx.globalAlpha = 1;
+    const wallShade = ctx.createLinearGradient(0, y1, 0, y1 + wall);
+    wallShade.addColorStop(0, 'rgba(255, 234, 180, 0.28)');
+    wallShade.addColorStop(0.2, 'rgba(255, 255, 255, 0)');
+    wallShade.addColorStop(0.74, 'rgba(0, 0, 0, 0)');
+    wallShade.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
+    ctx.fillStyle = wallShade;
+    ctx.fillRect(x0, y1, x1 - x0, wall);
+    ctx.restore();
+  }
 
   // Embossed trapezoid studs along the wall, one per tile column on small
   // fields and evenly spaced on huge ones.
@@ -620,7 +696,28 @@ function drawGround(
   ctx.rect(ix, iy, iw, iw);
   ctx.clip();
 
-  if (isSoil) {
+  // Blender-baked 3D tile atlas (2x2 variants per season). Until it loads,
+  // the original flat-faceted polygons below paint the tile.
+  const atlas = fieldArt(season, isSoil ? 'soil' : 'grass');
+  if (atlas) {
+    // groundSprite() passes x = 2*variant, so this still visits all 4 tiles.
+    const vi = (x + (x >> 1) + y * 2) & 3;
+    const half = atlas.naturalWidth * 0.5;
+    ctx.drawImage(
+      atlas,
+      (vi & 1) * half,
+      (vi >> 1) * half,
+      half,
+      half,
+      ix - 0.5,
+      iy - 0.5,
+      iw + 1,
+      iw + 1,
+    );
+    // Faint per-tile light keeps the checkerboard readable under the art.
+    ctx.fillStyle = parity ? 'rgba(255, 246, 214, 0.03)' : 'rgba(12, 26, 10, 0.03)';
+    ctx.fillRect(ix, iy, iw, iw);
+  } else if (isSoil) {
     // Warm ploughed soil with horizontal ridges (hue follows the season).
     ctx.fillStyle = parity ? P.soilBase1 : P.soilBase0;
     ctx.fillRect(ix, iy, iw, iw);
@@ -1903,6 +2000,276 @@ function tileEffectiveProgress(plant: PlantState, tileIndex: number, input: Scen
 }
 
 // ---------------------------------------------------------------------------
+// Blender-baked plant sprites (Canvas 2D blits, with vector fallback)
+// ---------------------------------------------------------------------------
+
+const PLANT_DEST_SCALE = 1.08;
+/** Tile fraction (from top) where the baked crop's ground anchor sits. */
+const PLANT_BASE_Y = 0.58;
+// Plant-cell UV rectangle covered by cached plant canvases: the 1x1 crop cell
+// plus the projected ground shadow on the right and the sparkle margin above.
+const PLANT_UV_U0 = -0.1;
+const PLANT_UV_U1 = 1.4;
+const PLANT_UV_V0 = -0.12;
+const PLANT_UV_V1 = 1.03;
+const NON_HARVEST = new Set(['hedge', 'treasure', 'apple', 'dinosaur', 'dead_pumpkin']);
+const LIVE_FX = new Set(['treasure', 'apple', 'dead_pumpkin']);
+
+interface PlantArtLayout {
+  ds: number;
+  ax: number;
+  ay: number;
+  left: number;
+  top: number;
+  x0: number;
+  y0: number;
+  cw: number;
+  ch: number;
+  plantLX: number;
+  plantLY: number;
+  sparkLX: number;
+  sparkLY: number;
+}
+
+function plantArtLayout(px: number, py: number, cell: number): PlantArtLayout {
+  const ds = cell * PLANT_DEST_SCALE;
+  const ax = px + cell * 0.5;
+  const ay = py + cell * PLANT_BASE_Y;
+  const anchor = SPRITE_META.plant.anchor;
+  const left = ax - anchor[0] * ds;
+  const top = ay - anchor[1] * ds;
+  const cw = (PLANT_UV_U1 - PLANT_UV_U0) * ds;
+  const ch = (PLANT_UV_V1 - PLANT_UV_V0) * ds;
+  const x0 = left + PLANT_UV_U0 * ds;
+  const y0 = top + PLANT_UV_V0 * ds;
+  return {
+    ds,
+    ax,
+    ay,
+    left,
+    top,
+    x0,
+    y0,
+    cw,
+    ch,
+    plantLX: -PLANT_UV_U0 * ds,
+    plantLY: -PLANT_UV_V0 * ds,
+    sparkLX: px + cell * 0.79 - x0,
+    sparkLY: py + cell * 0.19 - y0,
+  };
+}
+
+function drawSparkleAt(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  cell: number,
+  seed: number,
+  now: number,
+): void {
+  const tw = 0.5 + 0.5 * Math.sin(now * 0.0036 + seed * 11);
+  sparkle(ctx, x, y, cell * (0.038 + 0.024 * tw), `rgba(255, 228, 166, ${0.5 + tw * 0.45})`, 0.2);
+}
+
+function drawAppleGlow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  cell: number,
+  now: number,
+): void {
+  const pulse = 0.5 + 0.5 * Math.sin(now * 0.004);
+  const glow = ctx.createRadialGradient(x, y, cell * 0.02, x, y, cell * 0.4);
+  glow.addColorStop(0, `rgba(255, 127, 104, ${0.16 + pulse * 0.08})`);
+  glow.addColorStop(1, 'rgba(255, 127, 104, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y, cell * 0.4, 0, TAU);
+  ctx.fill();
+}
+
+/** Animated glints/flies drawn on top of the baked treasure, apple and husk. */
+function drawSpecialFx(
+  ctx: CanvasRenderingContext2D,
+  kind: string,
+  px: number,
+  py: number,
+  cell: number,
+  now: number,
+  detail: boolean,
+): void {
+  if (!detail) return;
+  if (kind === 'apple') {
+    const tw = 0.5 + 0.5 * Math.sin(now * 0.003 + 1.7);
+    sparkle(
+      ctx,
+      px + cell * 0.72,
+      py + cell * 0.24,
+      cell * (0.035 + 0.02 * tw),
+      `rgba(255, 232, 194, ${0.45 + 0.4 * tw})`,
+      0.2,
+    );
+  } else if (kind === 'treasure') {
+    const sparks: [number, number, number][] = [
+      [-0.29, -0.22, 0.0],
+      [0.28, -0.14, 1.7],
+      [0.2, 0.27, 3.1],
+      [-0.24, 0.18, 4.4],
+    ];
+    for (const [sx, sy, phase] of sparks) {
+      const tw = 0.45 + 0.55 * Math.sin(now * 0.004 + phase);
+      sparkle(
+        ctx,
+        px + (0.5 + sx) * cell,
+        py + (0.45 + sy) * cell,
+        cell * (0.03 + 0.028 * tw),
+        `rgba(255, 233, 170, ${0.35 + tw * 0.55})`,
+        phase,
+      );
+    }
+  } else if (kind === 'dead_pumpkin') {
+    const t = now * 0.001;
+    for (let k = 0; k < 2; k++) {
+      const fx = px + cell * (0.5 + (k === 0 ? 0.2 : -0.22)) + Math.cos(t * (3 + k) + k * 2) * cell * 0.045;
+      const fy = py + cell * (0.5 + (k === 0 ? -0.06 : 0.02)) + Math.sin(t * (3.6 + k) + k) * cell * 0.035;
+      diamond(ctx, fx, fy, Math.max(1.1, cell * 0.02), Math.max(0.8, cell * 0.013), 'rgba(24, 21, 15, 0.72)');
+    }
+  }
+}
+
+/** Cached canvas holding shadow + (static) sparkle + baked crop cell. */
+function plantArtSprite(o: {
+  kind: string;
+  variant: number;
+  stage: number;
+  cell: number;
+  dpr: number;
+  px: number;
+  py: number;
+  seed: number;
+  mature: boolean;
+  tiny: boolean;
+}): { canvas: HTMLCanvasElement; x0: number; y0: number } {
+  const layout = plantArtLayout(o.px, o.py, o.cell);
+  const atlas = plantAtlas(o.kind)!;
+  const shadowImg = shadowAtlas();
+  const sh = SPRITE_META.shadow;
+  const mc = SPRITE_META.plant.cell;
+  const useShadow = !!shadowImg && o.cell >= 24;
+  const sparkleOn = o.mature && !NON_HARVEST.has(o.kind) && !o.tiny;
+  const key =
+    `psa|${o.kind}|${o.variant}|${o.stage}|${useShadow ? 1 : 0}|${sparkleOn ? 1 : 0}` +
+    `|pa${plantArtToken(o.kind)}|sh${shadowArtToken()}`;
+  const canvas = cachedBox(key, layout.cw, layout.ch, o.dpr, (g) => {
+    if (useShadow) {
+      const row = shadowAtlasRow(o.kind, o.variant);
+      g.drawImage(
+        shadowImg!,
+        o.stage * sh.cellW,
+        row * sh.cellH,
+        sh.cellW,
+        sh.cellH,
+        layout.plantLX + sh.u0 * layout.ds,
+        layout.plantLY + sh.v0 * layout.ds,
+        sh.width * layout.ds,
+        sh.height * layout.ds,
+      );
+    }
+    if (sparkleOn) drawSparkleAt(g, layout.sparkLX, layout.sparkLY, o.cell, o.seed, 0);
+    g.drawImage(
+      atlas,
+      o.stage * mc,
+      o.variant * mc,
+      mc,
+      mc,
+      layout.plantLX,
+      layout.plantLY,
+      layout.ds,
+      layout.ds,
+    );
+  });
+  return { canvas, x0: layout.x0, y0: layout.y0 };
+}
+
+interface PlantArtDraw {
+  ctx: CanvasRenderingContext2D;
+  kind: string;
+  atlas: HTMLImageElement;
+  variant: number;
+  stage: number;
+  px: number;
+  py: number;
+  cell: number;
+  seed: number;
+  prog: number;
+  mature: boolean;
+  now: number;
+  live: boolean;
+  dpr: number;
+  detail: boolean;
+  tiny: boolean;
+}
+
+function drawPlantArt(o: PlantArtDraw): void {
+  const { ctx, px, py, cell } = o;
+  const layout = plantArtLayout(px, py, cell);
+  const { ds, ax, ay, left, top } = layout;
+  const sh = SPRITE_META.shadow;
+  const shadowImg = shadowAtlas();
+  const useShadow = !!shadowImg && cell >= 24;
+  const harvestable = !NON_HARVEST.has(o.kind);
+  const sparkleOn = o.mature && harvestable && !o.tiny;
+  if (o.live) {
+    // 1x1-4x4 fields: direct atlas blit with gentle wind sway and live fx.
+    if (useShadow) {
+      const row = shadowAtlasRow(o.kind, o.variant);
+      ctx.drawImage(
+        shadowImg!,
+        o.stage * sh.cellW,
+        row * sh.cellH,
+        sh.cellW,
+        sh.cellH,
+        left + sh.u0 * ds,
+        top + sh.v0 * ds,
+        sh.width * ds,
+        sh.height * ds,
+      );
+    }
+    if (o.kind === 'apple' && !o.tiny) drawAppleGlow(ctx, px + cell * 0.5, py + cell * 0.4, cell, o.now);
+    if (sparkleOn) drawSparkleAt(ctx, px + cell * 0.79, py + cell * 0.19, cell, o.seed, o.now);
+    const sway =
+      Math.sin(o.now * 0.0015 + o.seed * 11 + px * 0.013) * 0.019 +
+      Math.sin(o.now * 0.0029 + o.seed * 5 + 1.3) * 0.007;
+    // Freshly sprouted seedlings ease up into the first baked stage.
+    const grow = o.stage === 0 ? 0.86 + 0.14 * clamp(o.prog / 0.14, 0, 1) : 1;
+    const mc = SPRITE_META.plant.cell;
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(sway);
+    if (grow < 0.999) ctx.scale(grow, grow);
+    ctx.translate(-ax, -ay);
+    ctx.drawImage(o.atlas, o.stage * mc, o.variant * mc, mc, mc, left, top, ds, ds);
+    ctx.restore();
+  } else {
+    if (o.kind === 'apple' && !o.tiny) drawAppleGlow(ctx, px + cell * 0.5, py + cell * 0.4, cell, o.now);
+    const spr = plantArtSprite({
+      kind: o.kind,
+      variant: o.variant,
+      stage: o.stage,
+      cell,
+      dpr: o.dpr,
+      px,
+      py,
+      seed: o.seed,
+      mature: o.mature,
+      tiny: o.tiny,
+    });
+    blit(ctx, spr.canvas, spr.x0, spr.y0, o.dpr);
+  }
+  if (LIVE_FX.has(o.kind)) drawSpecialFx(ctx, o.kind, px, py, cell, o.now, o.detail);
+}
+
+// ---------------------------------------------------------------------------
 // Drones
 // ---------------------------------------------------------------------------
 
@@ -1934,7 +2301,8 @@ function strut(
   poly(ctx, [[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]], fill);
 }
 
-function drawDrone(
+/** Original faceted straw-bale drone; only used until the atlas decodes. */
+function drawDroneVector(
   ctx: CanvasRenderingContext2D,
   geo: FieldGeometry,
   drone: DrawDrone,
@@ -2053,6 +2421,295 @@ function drawDrone(
     }
   }
   ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Cinematic drone rendering (baked quadcopter + live rotors & shadow)
+// ---------------------------------------------------------------------------
+
+function droneDestSize(cell: number): number {
+  return clamp(cell * 0.74, 20, 320);
+}
+
+/** Snap an arbitrary screen heading to one of the 8 baked drone columns. */
+function droneHeadingSnap(heading: number): { col: number; residual: number } {
+  const step = Math.PI / 4;
+  let col = Math.round((Math.PI / 2 - heading) / step) % 8;
+  if (col < 0) col += 8;
+  let residual = heading - (Math.PI / 2 - col * step);
+  residual = Math.atan2(Math.sin(residual), Math.cos(residual));
+  return { col, residual };
+}
+
+let droneShadowBlobCanvas: HTMLCanvasElement | undefined;
+function droneShadowBlob(): HTMLCanvasElement {
+  if (droneShadowBlobCanvas) return droneShadowBlobCanvas;
+  const c = document.createElement('canvas');
+  c.width = c.height = 96;
+  const g = c.getContext('2d')!;
+  g.translate(48, 48);
+  g.scale(1, 0.46);
+  const grad = g.createRadialGradient(0, 0, 4, 0, 0, 46);
+  grad.addColorStop(0, 'rgba(18, 14, 7, 0.58)');
+  grad.addColorStop(0.45, 'rgba(18, 14, 7, 0.38)');
+  grad.addColorStop(0.8, 'rgba(18, 14, 7, 0.12)');
+  grad.addColorStop(1, 'rgba(18, 14, 7, 0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, 46, 0, TAU);
+  g.fill();
+  droneShadowBlobCanvas = c;
+  return c;
+}
+
+let rotorDiscCanvas: HTMLCanvasElement | undefined;
+function rotorDiscSprite(): HTMLCanvasElement {
+  if (rotorDiscCanvas) return rotorDiscCanvas;
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 60;
+  const g = c.getContext('2d')!;
+  g.translate(48, 30);
+  g.save();
+  g.scale(1, 0.625);
+  const grad = g.createRadialGradient(0, 0, 3, 0, 0, 42);
+  grad.addColorStop(0, 'rgba(26, 19, 11, 0.18)');
+  grad.addColorStop(0.22, 'rgba(255, 248, 232, 0.30)');
+  grad.addColorStop(0.66, 'rgba(255, 241, 214, 0.22)');
+  grad.addColorStop(0.88, 'rgba(255, 243, 222, 0.34)');
+  grad.addColorStop(1, 'rgba(255, 243, 222, 0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, 42, 0, TAU);
+  g.fill();
+  // Faint blade streaks frozen at different angles.
+  g.strokeStyle = 'rgba(255, 246, 226, 0.42)';
+  g.lineWidth = 4;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.arc(0, 0, 27, 0.2, 1.35);
+  g.stroke();
+  g.strokeStyle = 'rgba(38, 27, 14, 0.28)';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(0, 0, 24, 2.7, 3.75);
+  g.stroke();
+  g.strokeStyle = 'rgba(255, 246, 226, 0.28)';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(0, 0, 33, 4.2, 5.3);
+  g.stroke();
+  g.restore();
+  rotorDiscCanvas = c;
+  return c;
+}
+
+/** Visual hub position of a drone in CSS px, including hover, lift and bob. */
+function droneCenter(
+  geo: FieldGeometry,
+  drone: DrawDrone,
+  now: number,
+): { gx: number; gy: number; cx: number; cy: number; ds: number; lift: number } {
+  const { ox, oy, cell, size } = geo;
+  const tx = drone.fx ?? drone.x;
+  const ty = drone.fy ?? drone.y;
+  const ds = droneDestSize(cell);
+  const gx = ox + (tx + 0.5) * cell;
+  const gy = oy + (size - 1 - ty + 0.5) * cell;
+  const lift = clamp(drone.lift ?? 0, 0, 1.5);
+  const bob = Math.sin(now * 0.0042 + drone.id * 1.83) * clamp(ds * 0.016, 0.5, 3.2);
+  const dip = (drone.dip ?? 0) * cell;
+  const hover = ds * 0.13;
+  return { gx, gy, cx: gx, cy: gy - hover - lift * ds * 0.4 + bob + dip, ds, lift };
+}
+
+function drawDroneSprite(
+  ctx: CanvasRenderingContext2D,
+  geo: FieldGeometry,
+  drone: DrawDrone,
+  now: number,
+  atlas: HTMLImageElement,
+): void {
+  const meta = SPRITE_META.drone;
+  const alpha = clamp(drone.alpha ?? 1, 0, 1);
+  if (alpha <= 0.01) return;
+  const { gx, gy, cx, cy, ds, lift } = droneCenter(geo, drone, now);
+  const squash = clamp(drone.squash ?? 1, 0.7, 1.2);
+  const heading = drone.heading ?? Math.PI / 2;
+  const { col, residual } = droneHeadingSnap(heading);
+  const row = ((drone.id % meta.rows) + meta.rows) % meta.rows;
+  const moving = drone.moving ?? false;
+  const speed = drone.speed ?? 0;
+  const action = drone.action ?? '';
+  const actionP = clamp(drone.actionProgress ?? 0, 0, 1);
+  const cU = meta.center[col][0];
+  const cV = meta.center[col][1];
+
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+
+  // Soft altitude-aware ground shadow offset away from the sun.
+  const altK = 1 - 0.3 * Math.min(1.1, lift);
+  const blob = droneShadowBlob();
+  const shadowSize = ds * 1.02 * (1 - 0.16 * Math.min(1.1, lift));
+  const shX = gx + ds * 0.09;
+  const shY = gy + ds * 0.07;
+  ctx.save();
+  ctx.globalAlpha *= 0.62 * altK;
+  ctx.drawImage(blob, shX - shadowSize / 2, shY - shadowSize / 2, shadowSize, shadowSize);
+  ctx.restore();
+
+  ctx.translate(cx, cy);
+
+  // Cool scan beam + expanding ground ring while the gimbal is sensing.
+  if (action === 'sense' && ds >= 24) {
+    const groundLocalY = gy - cy;
+    const sinP = Math.sin(Math.PI * actionP);
+    const beamA = 0.08 + 0.08 * sinP;
+    const grad = ctx.createLinearGradient(0, ds * 0.14, 0, groundLocalY);
+    grad.addColorStop(0, `rgba(160, 228, 255, ${beamA + 0.08})`);
+    grad.addColorStop(1, 'rgba(160, 228, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-ds * 0.025, ds * 0.11);
+    ctx.lineTo(ds * 0.025, ds * 0.11);
+    ctx.lineTo(ds * 0.36, groundLocalY + ds * 0.05);
+    ctx.lineTo(-ds * 0.36, groundLocalY + ds * 0.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.globalAlpha *= 0.8 * sinP;
+    ctx.strokeStyle = 'rgba(182, 240, 255, 0.95)';
+    ctx.lineWidth = Math.max(1, ds * 0.017);
+    const ringR = ds * (0.13 + 0.27 * actionP);
+    ctx.beginPath();
+    ctx.ellipse(0, groundLocalY, ringR, ringR * 0.62, 0, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, groundLocalY, ringR * 0.62, ringR * 0.62 * 0.62, 0, 0, TAU);
+    ctx.globalAlpha *= 0.55;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.rotate(residual);
+  const moveF = clamp(speed / 4, 0, 1);
+  const lean = moving ? 0.05 * moveF : 0;
+  ctx.scale(1 / Math.sqrt(squash), squash * (1 - lean));
+
+  // Baked quadcopter (8 headings x 4 colourways).
+  ctx.drawImage(
+    atlas,
+    col * meta.cell,
+    row * meta.cell,
+    meta.cell,
+    meta.cell,
+    -cU * ds,
+    -cV * ds,
+    ds,
+    ds,
+  );
+
+  // Motion-blurred spinning rotor discs + orbiting blade glints.
+  if (ds >= 22) {
+    const disc = rotorDiscSprite();
+    const rotors = meta.rotors[col];
+    const rr = meta.rotorRadius * ds;
+    const dw = rr * 2.5;
+    const dh = dw * (disc.height / disc.width);
+    const baseA = clamp(0.55 + 0.18 * (moving ? 1 : 0.55), 0, 0.9);
+    for (let k = 0; k < rotors.length; k++) {
+      const rx = (rotors[k][0] - cU) * ds;
+      const ry = (rotors[k][1] - cV) * ds;
+      ctx.save();
+      ctx.globalAlpha *= baseA * (0.92 + 0.08 * Math.sin(now * 0.02 + k * 1.7 + drone.id));
+      ctx.drawImage(disc, rx - dw / 2, ry - dh / 2, dw, dh);
+      ctx.restore();
+      const spin = now * 0.036 + k * 1.9 + drone.id * 0.8;
+      const gxp = rx + Math.cos(spin) * rr * 0.86;
+      const gyp = ry + Math.sin(spin) * rr * 0.86 * 0.62;
+      diamond(
+        ctx,
+        gxp,
+        gyp,
+        Math.max(0.9, rr * 0.1),
+        Math.max(0.7, rr * 0.06),
+        `rgba(255, 246, 224, ${0.34 + 0.22 * Math.sin(spin * 2.1)})`,
+      );
+    }
+  }
+  ctx.restore();
+
+  // Registration badge (drone number) stays upright below the skids.
+  const badgeR = Math.min(16, Math.max(7, ds * 0.075));
+  if (ds >= 34) {
+    const by = ds * 0.335;
+    ctx.save();
+    ctx.shadowColor = 'rgba(8, 6, 2, 0.45)';
+    ctx.shadowBlur = Math.max(2, badgeR * 0.45);
+    ctx.shadowOffsetY = Math.max(1, badgeR * 0.14);
+    ctx.beginPath();
+    ctx.arc(0, by, badgeR, 0, TAU);
+    ctx.fillStyle = '#f6e6b8';
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(0, by, badgeR, 0, TAU);
+    ctx.strokeStyle = '#2a1c0c';
+    ctx.lineWidth = Math.max(1, badgeR * 0.2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, by, badgeR * 0.76, 0, TAU);
+    ctx.strokeStyle = 'rgba(178, 126, 42, 0.55)';
+    ctx.lineWidth = Math.max(0.8, badgeR * 0.1);
+    ctx.stroke();
+    ctx.font = `800 ${Math.max(8, badgeR * 1.24)}px "JetBrains Mono Variable", ui-monospace, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#3a2308';
+    ctx.fillText(String(drone.id), 0, by + badgeR * 0.05);
+  } else {
+    diamond(ctx, 0, 0, Math.max(1.2, ds * 0.07), Math.max(1.2, ds * 0.07), '#ffe6a6');
+  }
+
+  // Golden chaff swirling under the rotors (stronger while working).
+  if (ds >= 26) {
+    const count = action === 'harvest' || action === 'till' ? 4 : 2;
+    const fade = 1 - 0.55 * Math.min(1, lift);
+    for (let k = 0; k < count; k++) {
+      const t = now * 0.0012 + drone.id * 1.3 + k * 2.35;
+      const fx = Math.cos(t * 1.7 + k) * ds * (0.36 + 0.05 * k);
+      const fy = Math.sin(t * 1.3 + k * 2) * ds * 0.14 + ds * 0.24;
+      const a = (0.28 + 0.24 * Math.sin(t * 3 + k)) * fade;
+      if (a > 0.02) {
+        diamond(
+          ctx,
+          fx,
+          fy,
+          Math.max(1.1, ds * 0.026),
+          Math.max(1.6, ds * 0.042),
+          `rgba(255, 223, 142, ${a})`,
+        );
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawDrone(
+  ctx: CanvasRenderingContext2D,
+  geo: FieldGeometry,
+  drone: DrawDrone,
+  now: number,
+): void {
+  const atlas = droneAtlas();
+  if (atlas) {
+    drawDroneSprite(ctx, geo, drone, now, atlas);
+    return;
+  }
+  drawDroneVector(ctx, geo, drone, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -2227,24 +2884,35 @@ function drawMegaPumpkin(
 const sprites = new Map<string, HTMLCanvasElement>();
 
 /** Paints `s×s` CSS pixels once at the current DPR and memoises the canvas. */
-function cached(
+function cachedBox(
   key: string,
-  s: number,
+  w: number,
+  h: number,
   dpr: number,
   paint: (g: CanvasRenderingContext2D) => void,
 ): HTMLCanvasElement {
-  const k = `${key}|${s}|${dpr}`;
+  const k = `${key}|${w}|${h}|${dpr}`;
   let c = sprites.get(k);
   if (!c) {
     if (sprites.size > 1500) sprites.clear(); // also drops stale sizes after a resize
     c = document.createElement('canvas');
-    c.width = c.height = Math.ceil(s * dpr);
+    c.width = Math.ceil(w * dpr);
+    c.height = Math.ceil(h * dpr);
     const g = c.getContext('2d')!;
     g.scale(dpr, dpr);
     paint(g);
     sprites.set(k, c);
   }
   return c;
+}
+
+function cached(
+  key: string,
+  s: number,
+  dpr: number,
+  paint: (g: CanvasRenderingContext2D) => void,
+): HTMLCanvasElement {
+  return cachedBox(key, s, s, dpr, paint);
 }
 
 const blit = (
@@ -2270,7 +2938,7 @@ function groundSprite(
   const v = (x * 7 + y * 3) % 4; // 4 tuft/pebble variations
   const water = Math.round(clamp(tile.water, 0, 1) * 4) / 4; // matches the 4-pip gauge
   return cached(
-    `g|${season}|${tile.ground}|${parity}|${v}|${water}|${!!tile.plant}`,
+    `g|${season}|${tile.ground}|${parity}|${v}|${water}|${!!tile.plant}|ga${groundArtVersion()}`,
     s,
     dpr,
     (g) => drawGround(g, 0, 0, v * 2, parity, s, { ...tile, water }, 0, season),
@@ -2304,7 +2972,7 @@ function drawStatic(
   dpr: number,
   season: Season = 'summer',
 ): void {
-  const key = `${w}|${h}|${geo.size}|${dpr}|${season}`;
+  const key = `${w}|${h}|${geo.size}|${dpr}|${season}|fa${frameArtVersion()}`;
   if (!bg || key !== bgKey) {
     bg = document.createElement('canvas');
     bg.width = Math.round(w * dpr);
@@ -2316,6 +2984,138 @@ function drawStatic(
     bgKey = key;
   }
   ctx.drawImage(bg, 0, 0, w, h);
+}
+
+// ---------------------------------------------------------------------------
+// Field atmosphere: inner ambient occlusion, sunlight wash & drifting clouds
+// ---------------------------------------------------------------------------
+
+let atmo: HTMLCanvasElement | undefined;
+let atmoKey = '';
+
+/**
+ * Cached full-canvas light pass drawn over the tiles and crops: soft inner
+ * shadow where the slab rim meets the recessed field, a warm sun wash from the
+ * top-left and a cool falloff to the bottom-right. One drawImage per frame.
+ */
+function drawFieldAtmosphere(
+  ctx: CanvasRenderingContext2D,
+  geo: FieldGeometry,
+  width: number,
+  height: number,
+  dpr: number,
+  season: Season,
+): void {
+  const key = `${width}|${height}|${dpr}|${season}|${geo.ox.toFixed(2)}|${geo.oy.toFixed(2)}|${geo.field.toFixed(2)}`;
+  if (!atmo || key !== atmoKey) {
+    atmo = document.createElement('canvas');
+    atmo.width = Math.round(width * dpr);
+    atmo.height = Math.round(height * dpr);
+    const g = atmo.getContext('2d')!;
+    g.scale(dpr, dpr);
+    const { ox, oy, field } = geo;
+    g.save();
+    g.beginPath();
+    g.rect(ox, oy, field, field);
+    g.clip();
+
+    // Contact shadow cast inward by the raised rim (stronger top/left).
+    const ao = field * 0.068;
+    let gr = g.createLinearGradient(0, oy, 0, oy + ao);
+    gr.addColorStop(0, 'rgba(22, 13, 5, 0.36)');
+    gr.addColorStop(0.45, 'rgba(22, 13, 5, 0.13)');
+    gr.addColorStop(1, 'rgba(22, 13, 5, 0)');
+    g.fillStyle = gr;
+    g.fillRect(ox, oy, field, ao);
+
+    gr = g.createLinearGradient(ox, 0, ox + ao, 0);
+    gr.addColorStop(0, 'rgba(22, 13, 5, 0.27)');
+    gr.addColorStop(0.45, 'rgba(22, 13, 5, 0.1)');
+    gr.addColorStop(1, 'rgba(22, 13, 5, 0)');
+    g.fillStyle = gr;
+    g.fillRect(ox, oy, ao, field);
+
+    gr = g.createLinearGradient(ox + field, 0, ox + field - ao, 0);
+    gr.addColorStop(0, 'rgba(16, 24, 32, 0.22)');
+    gr.addColorStop(0.45, 'rgba(16, 24, 32, 0.08)');
+    gr.addColorStop(1, 'rgba(16, 24, 32, 0)');
+    g.fillStyle = gr;
+    g.fillRect(ox + field - ao, oy, ao, field);
+
+    gr = g.createLinearGradient(0, oy + field, 0, oy + field - ao);
+    gr.addColorStop(0, 'rgba(16, 24, 32, 0.26)');
+    gr.addColorStop(0.45, 'rgba(16, 24, 32, 0.09)');
+    gr.addColorStop(1, 'rgba(16, 24, 32, 0)');
+    g.fillStyle = gr;
+    g.fillRect(ox, oy + field - ao, field, ao);
+
+    // Golden sunlight from the top-left, cool shade bottom-right.
+    gr = g.createLinearGradient(ox, oy, ox + field, oy + field);
+    gr.addColorStop(0, 'rgba(255, 228, 152, 0.13)');
+    gr.addColorStop(0.42, 'rgba(255, 228, 152, 0)');
+    gr.addColorStop(0.62, 'rgba(12, 24, 38, 0)');
+    gr.addColorStop(1, 'rgba(12, 24, 38, 0.12)');
+    g.fillStyle = gr;
+    g.fillRect(ox, oy, field, field);
+    g.restore();
+    atmoKey = key;
+  }
+  ctx.drawImage(atmo, 0, 0, width, height);
+}
+
+let cloudBlob: HTMLCanvasElement | undefined;
+
+/** Soft radial cloud shadow, rendered once at low resolution. */
+function cloudShadowSprite(): HTMLCanvasElement {
+  if (!cloudBlob) {
+    cloudBlob = document.createElement('canvas');
+    cloudBlob.width = 256;
+    cloudBlob.height = 160;
+    const g = cloudBlob.getContext('2d')!;
+    const grad = g.createRadialGradient(128, 80, 6, 128, 80, 124);
+    grad.addColorStop(0, 'rgba(14, 24, 34, 0.52)');
+    grad.addColorStop(0.52, 'rgba(14, 24, 34, 0.27)');
+    grad.addColorStop(1, 'rgba(14, 24, 34, 0)');
+    g.save();
+    g.translate(128, 80);
+    g.scale(1, 0.62);
+    g.translate(-128, -80);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 160);
+    g.restore();
+  }
+  return cloudBlob;
+}
+
+/** Two slow cloud shadows drifting across the field (static with reduce motion). */
+function drawCloudShadows(
+  ctx: CanvasRenderingContext2D,
+  geo: FieldGeometry,
+  now: number,
+): void {
+  const { ox, oy, field } = geo;
+  const reduced = typeof document !== 'undefined' && document.documentElement.dataset.reduceMotion === 'true';
+  const t = reduced ? 0 : now;
+  const blob = cloudShadowSprite();
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ox, oy, field, field);
+  ctx.clip();
+  const shadows = [
+    { phase: 0.06, y: 0.3, w: 0.58, h: 0.34, speed: 0.0000072, alpha: 0.3 },
+    { phase: 0.52, y: 0.68, w: 0.64, h: 0.36, speed: 0.0000048, alpha: 0.24 },
+  ];
+  for (let i = 0; i < shadows.length; i++) {
+    const sh = shadows[i];
+    const u = ((sh.phase + t * sh.speed) % 1.36) - 0.18;
+    const cx = ox + u * field;
+    const cy = oy + (sh.y + 0.05 * Math.sin(t * 0.0000026 + i * 2.1 + sh.phase * 7)) * field;
+    const w = field * sh.w;
+    const h = field * sh.h;
+    ctx.globalAlpha = sh.alpha;
+    ctx.drawImage(blob, cx - w / 2, cy - h / 2, w, h);
+  }
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------
@@ -2439,9 +3239,11 @@ function drawSpeechBubble(
   const { ox, oy, cell, size } = geo;
   const tx = lead ? lead.fx ?? lead.x : (size - 1) / 2;
   const ty = lead ? lead.fy ?? lead.y : size / 2;
+  const ds = droneDestSize(cell);
   const droneX = ox + (tx + 0.5) * cell;
-  const droneY = oy + (size - 1 - ty + 0.5) * cell;
-  const r = clamp(cell * 0.235, 8.5, 32);
+  const droneY =
+    oy + (size - 1 - ty + 0.5) * cell - ds * 0.13 - clamp(lead?.lift ?? 0, 0, 1.5) * ds * 0.4;
+  const r = ds * 0.34;
 
   ctx.save();
   const fs = width < 380 ? 10.5 : 11.5;
@@ -2613,6 +3415,31 @@ export function drawScene(input: SceneInput): void {
     const rich = cell >= 86;
     const detail = cell >= 26;
     const tiny = cell < 21;
+    // Blender-baked 3D crop sprite with its projected ground shadow.
+    const atlas = plantAtlas(tile.plant.kind);
+    if (atlas) {
+      const vCount = plantVariantCount(tile.plant.kind);
+      const variant = vCount > 1 ? Math.min(vCount - 1, Math.floor(seed * vCount)) : 0;
+      drawPlantArt({
+        ctx,
+        kind: tile.plant.kind,
+        atlas,
+        variant,
+        stage: plantStageColumn(p.prog),
+        px,
+        py,
+        cell,
+        seed,
+        prog: p.prog,
+        mature: p.mature,
+        now,
+        live: !useSprites,
+        dpr,
+        detail,
+        tiny,
+      });
+      continue;
+    }
     // Treasure and apples stay live for their pulse/sparkle; every other crop
     // can be painted once into a sprite and blitted.
     if (useSprites && tile.plant.kind !== 'treasure' && tile.plant.kind !== 'apple') {
@@ -2649,6 +3476,10 @@ export function drawScene(input: SceneInput): void {
     });
     ctx.restore();
   }
+
+  // Light pass over tiles + crops, then slow drifting cloud shadows.
+  drawFieldAtmosphere(ctx, geo, width, height, dpr, season);
+  drawCloudShadows(ctx, geo, now);
 
   if (input.activeTiles && input.activeTiles.length) {
     drawActiveTiles(ctx, geo, input.activeTiles, now);
