@@ -149,14 +149,31 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "meet-the-tag",
+    chapter: "Level 1 · First steps",
+    title: "Meet the Tag",
+    concept: "Every let you write shows up in the tag beside the drone",
+    brief:
+      "Step 1: let x = 1; Step 2: let y = x + 2; Step 3: wait(); Look at the tag beside the drone. It should list x = 1 and y = 3. wait() spends one tick so the tag can show the names.",
+    starter: `fn main() {\n    // 1. let x = 1;\n    // 2. let y = x + 2;\n    // 3. wait();\n}\n`,
+    hint: "The tag shows a name after the drone acts. The last act is wait(); so the tag shows y = 3 at the end.",
+    solution: `fn main() {\n    let x = 1;\n    let y = x + 2;\n    wait();\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "The tag ends with x = 1", check: (r) => ok(r) && varText(r, "x") === "1" },
+      { text: "The tag ends with y = 3", check: (r) => ok(r) && varText(r, "y") === "3" },
+      { text: "y is made from x + 2", check: (_r, s) => /\blet\s+y\s*=\s*x\s*\+\s*2\s*;/.test(s) },
+    ],
+  },
+  {
     id: "watch-the-tag",
     chapter: "Level 1 · First steps",
     title: "Watch the Tag",
-    concept: "let mut makes a value you can change, and the drone's tag shows it live",
+    concept: "let mut makes a value you can change, and the tag shows the change",
     brief:
-      "Start a counter with let mut steps = 0; Move East 3 times, and add 1 to steps after each move. Finish with wait(); so the tag can show the last change. The tag beside the drone should end on steps = 3.",
-    starter: `fn main() {\n    let mut steps = 0;\n    // move East, then steps += 1; three times\n    // finish with wait(); so the tag can show the last change\n}\n`,
-    hint: "A frame is recorded when the drone acts, so the tag shows the value at that moment. steps += 1; after the last move is only seen by the next action: wait(); gives it one.",
+      "A counter must be mut to change. Step 1: let mut steps = 0; Step 2: move East, then steps += 1; Step 3: do this three times. Step 4: finish with wait(); The tag should end on steps = 3.",
+    starter: `fn main() {\n    let mut steps = 0;\n    // move East, then steps += 1; three times\n    // finish with wait(); so the tag shows the last change\n}\n`,
+    hint: "The tag shows the value when the drone acts. The last steps += 1 happens after the last move, so wait(); gives it a turn to show.",
     solution: `fn main() {\n    let mut steps = 0;\n    move_dir(Direction::East);\n    steps += 1;\n    move_dir(Direction::East);\n    steps += 1;\n    move_dir(Direction::East);\n    steps += 1;\n    wait();\n}\n`,
     scenario: { ...FIELD, ground: [soilRow(4)] },
     goals: [
@@ -166,14 +183,31 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "fix-the-sealed-box",
+    chapter: "Level 1 · First steps",
+    title: "Fix the Sealed Box",
+    concept: "Reading a compiler message, and why a value needs mut before it changes",
+    brief:
+      "This code breaks: the box is sealed. Read the red message, then add mut to the let so steps += 1; is allowed. Move East once, add 1, and finish with wait(); The tag should show steps = 1.",
+    starter: `fn main() {\n    let steps = 0;\n    move_dir(Direction::East);\n    steps += 1;\n    wait();\n}\n`,
+    hint: "The message says: cannot assign twice to immutable variable. Put mut after let: let mut steps = 0;",
+    solution: `fn main() {\n    let mut steps = 0;\n    move_dir(Direction::East);\n    steps += 1;\n    wait();\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      { text: "The program compiles and runs", check: (r) => ok(r) },
+      { text: "The tag ends on steps = 1", check: (r) => varText(r, "steps") === "1" },
+      { text: "let mut steps is used", check: (_r, s) => /\blet\s+mut\s+steps\s*=\s*0\s*;/.test(s) },
+    ],
+  },
+  {
     id: "colour-your-seed",
     chapter: "Level 1 · First steps",
     title: "Colour Your Seed",
     concept: "An Entity value is a named crop, and the map shows the one you hold",
     brief:
-      "Name a Tomato: let seed = Entity::Tomato; Then plant it on the Soil under the drone. Watch the tag and the ring turn tomato-red.",
+      "Step 1: let seed = Entity::Tomato; Step 2: plant(seed); on the Soil under the drone. Watch the tag and the ring turn tomato-red.",
     starter: `fn main() {\n    // 1. let seed = Entity::Tomato;\n    // 2. plant(seed);\n}\n`,
-    hint: "The tag lists seed with the crop's name in its colour. The ring under the drone takes the same colour.",
+    hint: "The tag shows seed with Tomato in red. The ring under the drone takes the same colour.",
     solution: `fn main() {\n    let seed = Entity::Tomato;\n    plant(seed);\n}\n`,
     scenario: { ...FIELD, ground: [["Soil"]] },
     goals: [
@@ -187,9 +221,9 @@ export const LESSONS: Lesson[] = [
     title: "Swap the Seed",
     concept: "let mut lets you give a name a new value later on",
     brief:
-      "Plant a Carrot, step East, then change the seed to a Tomato with seed = Entity::Tomato; and plant again. Two crops, two colours.",
+      "Step 1: let mut seed = Entity::Carrot; Step 2: plant(seed); Step 3: move_dir(Direction::East); Step 4: seed = Entity::Tomato; Step 5: plant(seed); Two crops, two colours.",
     starter: `fn main() {\n    let mut seed = Entity::Carrot;\n    // plant, move East, change seed to Tomato, plant again\n}\n`,
-    hint: "A name made with let mut can be changed with = . The tag shows the new value from the next action on.",
+    hint: "A name made with let mut can be changed with =. Watch the tag: the seed row changes between the two plants.",
     solution: `fn main() {\n    let mut seed = Entity::Carrot;\n    plant(seed);\n    move_dir(Direction::East);\n    seed = Entity::Tomato;\n    plant(seed);\n}\n`,
     scenario: { ...FIELD, ground: [soilRow(4)] },
     goals: [
@@ -204,9 +238,9 @@ export const LESSONS: Lesson[] = [
     title: "Read the Ready",
     concept: "A bool name holds yes or no, and the tag shows which",
     brief:
-      "Ask the farm first: let ready = can_harvest(); Then harvest the ripe carrot under the drone. The tag should show ready = true when you pick it.",
+      "Step 1: let ready = can_harvest(); (yes or no: is the crop ripe?) Step 2: harvest(); Look at the tag at the harvest: ready should say true.",
     starter: `fn main() {\n    // 1. let ready = can_harvest();\n    // 2. harvest();\n}\n`,
-    hint: "can_harvest() gives true or false. Naming it with let means the tag shows the answer at the moment you act.",
+    hint: "can_harvest() gives true or false. Naming it with let means the tag shows the answer at the moment you pick.",
     solution: `fn main() {\n    let ready = can_harvest();\n    harvest();\n}\n`,
     scenario: { ...FIELD, ground: [["Soil"]], crops: [{ x: 0, y: 0, kind: "Carrot" as const, plantedAt: -10 }] },
     goals: [
