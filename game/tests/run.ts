@@ -4,6 +4,7 @@ import { LESSONS } from "../src/lessons/lessons";
 import { funnyFor } from "../src/farm/messages";
 import { EMPTY_STATS, achievements, newlyUnlocked } from "../src/farm/achievements";
 import { wordsIn } from "../src/farm/glossary";
+import { renderChecks } from "./render";
 
 let failures = 0;
 const check = (name: string, cond: boolean, detail = "") => {
@@ -141,6 +142,9 @@ console.log("Glossary");
   check("finds for", words.includes("for"));
   check("ignores words not used", !words.includes("while"));
 }
+
+console.log("Render modules");
+renderChecks(check);
 
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

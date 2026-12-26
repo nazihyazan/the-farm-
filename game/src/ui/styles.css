@@ -112,6 +112,13 @@ button.run:hover:not(:disabled) { background: #37924f; }
   background: rgba(244, 241, 232, .97); border: 2px solid #e0b04f; color: #1d232b; font-size: 14px; font-weight: 600;
   line-height: 1.35; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.35); white-space: normal;
 }
+/* The bubble pops in with a springy bounce, and the text inside settles a moment later. */
+.bubble-pop { display: inline-block; animation: bubble-pop .42s cubic-bezier(.3, 1.5, .5, 1) both; transform-origin: 50% 100%; }
+@keyframes bubble-pop {
+  0% { transform: scale(.6); opacity: 0; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
 .bubble3d::after {
   content: ""; position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%);
   border: 8px solid transparent; border-top-color: #e0b04f; border-bottom: 0;
