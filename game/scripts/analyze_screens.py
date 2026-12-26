@@ -27,7 +27,8 @@ def stats(path):
     return {
         "brightness": img.mean(),
         "spread": img.std(),
-        "snow": ((r > 225) & (g > 225) & (b > 225)).sum() / total,
+        # Snow is bright and nearly grey. Lit snow is rarely pure white, so the bar is lower.
+        "snow": (((np.minimum(np.minimum(r, g), b) > 170) & ((np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)) < 45)).sum()) / total,
         "green": ((g > r + 20) & (g > b + 20)).sum() / total,
         "warm": ((r > g + 20) & (r > b + 30)).sum() / total,
         "mean": img.reshape(-1, 3).mean(axis=0),

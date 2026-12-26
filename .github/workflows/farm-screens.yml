@@ -16,7 +16,7 @@ permissions:
 jobs:
   screens:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: game
@@ -58,6 +58,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          # Download "farm-screens" from this run: 12 PNGs (3 mazes x 4 seasons) and report.md.
           name: farm-screens
           path: game/screens/
+          retention-days: 30
           if-no-files-found: warn

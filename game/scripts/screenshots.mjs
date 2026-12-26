@@ -37,7 +37,9 @@ try {
   await mkdir(OUT, { recursive: true });
 
   const problems = [];
+  // CHROME_PATH lets the job (or a local run) use a specific Chromium build.
   const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || undefined,
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"],
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
@@ -61,9 +63,13 @@ try {
       const name = `${lesson}-${season}`;
       try {
         await page.goto(`${BASE}?shot=${lesson}&season=${season}`, { waitUntil: "load" });
-        await page.waitForSelector(".farm-3d canvas", { timeout: 30000 });
+        await page.waitForSelector(".farm-3d canvas", { timeout: 60000 });
         await sleep(2500); // let the camera settle and the final frame land
-        await page.locator(".board").screenshot({ path: `${OUT}/${name}.png` });
+        // Clip the page screenshot to the board. An element screenshot waits for the
+        // page to settle, which never happens while the 3D scene keeps animating.
+        const box = await page.locator(".board").boundingBox();
+        if (!box) throw new Error("board not on the page");
+        await page.screenshot({ path: `${OUT}/${name}.png`, clip: box, timeout: 120000 });
         console.log(`saved ${name}.png`);
       } catch (err) {
         // Keep going so the other shots and the diagnostics still get saved.

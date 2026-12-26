@@ -95,7 +95,8 @@ export function App() {
 
   // `withSound` is true for a deliberate Run, so a mistake beeps once.
   const runCode = (withSound: boolean) => {
-    const r = run(code, lesson.scenario, locks);
+    // Screenshot mode shows the finished solution, so no feature is locked.
+    const r = run(code, lesson.scenario, SHOT_LESSON ? {} : locks);
     setResult(r);
     if (withSound) {
       setStats((prev) => {
