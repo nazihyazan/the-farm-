@@ -329,6 +329,22 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "where-am-i",
+    chapter: "Level 2 · Choices and loops",
+    title: "Where Am I",
+    concept: "get_pos_x() and get_pos_y() give the drone's position as numbers you can name",
+    brief:
+      "Step 1: move East, then East again, then South. Step 2: let col = get_pos_x(); Step 3: let row = get_pos_y(); Step 4: wait(); The tag should show col = 2 and row = 1. A position is a pair: column across, row down.",
+    starter: `fn main() {\n    // 1. move East twice and South once\n    // 2. let col = get_pos_x();\n    // 3. let row = get_pos_y();\n    // 4. wait();\n}\n`,
+    hint: "East adds to the column and South adds to the row. Name the numbers with let, then wait(); so the tag shows them.",
+    solution: `fn main() {\n    move_dir(Direction::East);\n    move_dir(Direction::East);\n    move_dir(Direction::South);\n    let col = get_pos_x();\n    let row = get_pos_y();\n    wait();\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "The tag ends with col = 2", check: (r) => ok(r) && varText(r, "col") === "2" },
+      { text: "The tag ends with row = 1", check: (r) => ok(r) && varText(r, "row") === "1" },
+    ],
+  },
+  {
     id: "functions",
     chapter: "Level 3 · Functions",
     title: "Your Own Function",
@@ -373,6 +389,23 @@ export const LESSONS: Lesson[] = [
     goals: [
       { text: "Harvest the carrot", check: (r) => ok(r) && r.farm.harvested === 1 },
       { text: "Defines fn ripe() -> bool", check: (_r, s) => /fn\s+ripe\s*\(\s*\)\s*->\s*bool/.test(s) },
+    ],
+  },
+  {
+    id: "helper-steps",
+    chapter: "Level 3 · Functions",
+    title: "Helper Steps",
+    concept: "A small fn can hold a job you repeat, and the tag shows the counter outside it",
+    brief:
+      "Step 1: write fn step_east() that moves East once. Step 2: in main, call step_east(); then steps += 1; twice, with let mut steps = 0; at the top. Step 3: wait(); The tag should show steps = 2 and the drone should be 2 tiles East.",
+    starter: `fn step_east() {\n    // move the drone East once\n}\n\nfn main() {\n    let mut steps = 0;\n    // call step_east() and add 1 to steps, twice\n    wait();\n}\n`,
+    hint: "Put move_dir(Direction::East); inside step_east. Then call it from main, the same way you call plant or harvest.",
+    solution: `fn step_east() {\n    move_dir(Direction::East);\n}\n\nfn main() {\n    let mut steps = 0;\n    step_east();\n    steps += 1;\n    step_east();\n    steps += 1;\n    wait();\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "The drone moved two tiles East", check: (r) => ok(r) && r.farm.posX() === 2 },
+      { text: "The tag ends with steps = 2", check: (r) => varText(r, "steps") === "2" },
+      { text: "step_east() is a function", check: (_r, s) => /fn\s+step_east\s*\(\s*\)/.test(s) },
     ],
   },
   {
@@ -617,6 +650,89 @@ export const LESSONS: Lesson[] = [
     goals: [
       { text: "Harvest all 16 tiles", check: (r) => ok(r) && r.farm.harvested === 16 },
       { text: "Uses a nested loop and a helper function", check: (_r, s) => usesUserFn(s) && (s.match(/\bfor\b/g) ?? []).length >= 2 },
+    ],
+  },
+  {
+    id: "walk-until-blocked",
+    chapter: "Level 6 · Advanced",
+    title: "Walk Until Blocked",
+    concept: "A while loop checks a sensor before each step, and a counter remembers the steps",
+    brief:
+      "The hedge at the end of the row stops you. Step 1: let mut count = 0; Step 2: while can_move(Direction::East) { move_dir(...); count += 1; } Step 3: wait(); The tag should show count = 3, and the drone stops before the hedge.",
+    starter: `fn main() {\n    let mut count = 0;\n    // while the drone can move East, move and add 1 to count\n    wait();\n}\n`,
+    hint: "can_move(Direction::East) is true while the next tile East is open. A while loop repeats as long as its check is true.",
+    solution: `fn main() {\n    let mut count = 0;\n    while can_move(Direction::East) {\n        move_dir(Direction::East);\n        count += 1;\n    }\n    wait();\n}\n`,
+    scenario: { ...FIELD, ground: [["Grassland", "Grassland", "Grassland", "Hedge"]] },
+    goals: [
+      { text: "The drone stopped at the hedge (x = 2)", check: (r) => ok(r) && r.farm.posX() === 2 },
+      { text: "The tag ends with count = 2", check: (r) => varText(r, "count") === "2" },
+      { text: "Uses while with can_move", check: (_r, s) => /while\s+can_move\s*\(\s*Direction::East\s*\)/.test(s) },
+    ],
+  },
+  {
+    id: "grid-check",
+    chapter: "Level 6 · Advanced",
+    title: "Only on Soil",
+    concept: "An if reads a sensor and chooses what to do on each tile",
+    brief:
+      "Some tiles are grass, not soil. Plant a Carrot only on Soil tiles, and move East on every step. Step 1: for _ in 0..4 { ... } Step 2: if get_ground_type() == GroundType::Soil { plant(...) } Step 3: move_dir(Direction::East); The tag should show the last tile's type.",
+    starter: `fn main() {\n    // for each of the 4 tiles: plant a Carrot only if the ground is Soil, then move East\n}\n`,
+    hint: "get_ground_type() gives the type under the drone. Compare it with == and put the plant inside the if.",
+    solution: `fn main() {\n    for _ in 0..4 {\n        if get_ground_type() == GroundType::Soil {\n            plant(Entity::Carrot);\n        }\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: { ...FIELD, ground: [["Soil", "Grassland", "Soil", "Grassland"]] },
+    goals: [
+      { text: "Carrots on the two Soil tiles", check: (r) => ok(r) && r.farm.cropAt(0, 0)?.kind === "Carrot" && r.farm.cropAt(2, 0)?.kind === "Carrot" },
+      { text: "No carrot on the grass tiles", check: (r) => !r.farm.cropAt(1, 0) && !r.farm.cropAt(3, 0) },
+      { text: "Uses an if with GroundType::Soil", check: (_r, s) => /if\s+get_ground_type\(\)\s*==\s*GroundType::Soil/.test(s) },
+    ],
+  },
+  {
+    id: "shadow-play",
+    chapter: "Level 6 · Advanced",
+    title: "Shadow Play",
+    concept: "A new let with the same name hides the old one, only inside its block",
+    brief:
+      "Step 1: let x = 1; Step 2: inside an if x == 1 { ... } block, let x = 5; and call wait(); Step 3: after the block, call wait(); again. Watch the tag: x shows 5 inside the block and goes back to 1 after it.",
+    starter: `fn main() {\n    let x = 1;\n    if x == 1 {\n        // let x = 5; then wait();\n    }\n    // wait();\n}\n`,
+    hint: "A name made inside { } lives only until the closing brace. Outside, the first x is back.",
+    solution: `fn main() {\n    let x = 1;\n    if x == 1 {\n        let x = 5;\n        wait();\n    }\n    wait();\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "The tag showed x = 5 inside the block", check: (r) => r.frames.some((f) => f.vars.some((v) => v.name === "x" && v.text === "5")) },
+      { text: "After the block, x = 1 again", check: (r) => varText(r, "x") === "1" },
+    ],
+  },
+  {
+    id: "shift-clock",
+    chapter: "Level 6 · Advanced",
+    title: "Shift Clock",
+    concept: "get_tick() tells you the time, and a while loop can wait for a moment",
+    brief:
+      "Every action takes a tick. Step 1: while get_tick() < 6 { wait(); } Step 2: let time = get_tick(); Step 3: wait(); The tag should show time = 6, so you finish exactly on the sixth tick.",
+    starter: `fn main() {\n    // 1. while get_tick() < 6, wait()\n    // 2. let time = get_tick();\n}\n`,
+    hint: "wait(); spends one tick. The loop checks get_tick() before each wait, so it stops when the clock reaches 6.",
+    solution: `fn main() {\n    while get_tick() < 6 {\n        wait();\n    }\n    let time = get_tick();\n    wait();\n}\n`,
+    scenario: FIELD,
+    goals: [
+      { text: "The tag ends with time = 6", check: (r) => ok(r) && varText(r, "time") === "6" },
+      { text: "Uses a while loop on get_tick()", check: (_r, s) => /while\s+get_tick\(\)\s*<\s*6/.test(s) },
+    ],
+  },
+  {
+    id: "plant-pair",
+    chapter: "Level 6 · Advanced",
+    title: "Plant a Pair",
+    concept: "A function can take a parameter with a type, so one helper plants any crop",
+    brief:
+      "Step 1: write fn plant_pair(seed: Entity) that plants seed, moves East, and plants seed again. Step 2: in main: plant_pair(Entity::Carrot); then move East once (the helper ends one tile along), then plant_pair(Entity::Tomato); Four crops in row 0: carrot, carrot, tomato, tomato.",
+    starter: `fn plant_pair(seed: Entity) {\n    // plant, move East, plant\n}\n\nfn main() {\n    // plant_pair with a Carrot, move East once, plant_pair with a Tomato\n}\n`,
+    hint: "seed is a name you can use inside the function. Each call hands it a different crop.",
+    solution: `fn plant_pair(seed: Entity) {\n    plant(seed);\n    move_dir(Direction::East);\n    plant(seed);\n}\n\nfn main() {\n    plant_pair(Entity::Carrot);\n    move_dir(Direction::East);\n    plant_pair(Entity::Tomato);\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      { text: "Carrots at x = 0 and 1", check: (r) => ok(r) && r.farm.cropAt(0, 0)?.kind === "Carrot" && r.farm.cropAt(1, 0)?.kind === "Carrot" },
+      { text: "Tomatoes at x = 2 and 3", check: (r) => ok(r) && r.farm.cropAt(2, 0)?.kind === "Tomato" && r.farm.cropAt(3, 0)?.kind === "Tomato" },
+      { text: "plant_pair takes an Entity parameter", check: (_r, s) => /fn\s+plant_pair\s*\(\s*seed\s*:\s*Entity\s*\)/.test(s) },
     ],
   },
 ];
