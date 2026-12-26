@@ -5,5 +5,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   base: "./",
+  // The live preview host is allowed for the dev server only; the build ignores this.
+  server: { host: "0.0.0.0", allowedHosts: true },
   build: { outDir: "dist", emptyOutDir: true },
 });

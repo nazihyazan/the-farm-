@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Mockup: drone variable tag</title>
+  <link rel="stylesheet" href="/src/ui/styles.css" />
+  <style>
+    /* Mockup only: lay the three states side by side on the dark field. */
+    body { margin: 0; padding: 24px; background: #101712; color: #eef3f7; font-family: system-ui, sans-serif; }
+    h2 { font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: #9fc7e0; margin: 0 0 8px; }
+    .row { display: flex; gap: 24px; flex-wrap: wrap; }
+    .state { width: 330px; }
+    .field { position: relative; height: 230px; border-radius: 14px; background: radial-gradient(ellipse at 50% 35%, #2b3d2a, #172216 70%); overflow: hidden; }
+    .ring { position: absolute; left: 150px; top: 150px; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+      border: 4px solid var(--ring); box-shadow: 0 0 14px var(--ring); }
+    .tag { position: absolute; left: 190px; top: 60px; transform: translateY(-50%); }
+    .drone { position: absolute; left: 148px; top: 52px; width: 20px; height: 20px; border-radius: 4px; background: #e9eef3; }
+    .note { font-size: 12px; opacity: .7; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <div class="state">
+      <h2>1 · No names yet</h2>
+      <div class="field" style="--ring:#9fb4c7">
+        <div class="drone"></div>
+        <div class="ring"></div>
+        <div class="var-tag tag">
+          <div class="var-title">drone</div>
+          <div class="var-empty">no names yet: try let</div>
+        </div>
+      </div>
+      <div class="note">Ring uses the action colour (white while moving).</div>
+    </div>
+
+    <div class="state">
+      <h2>2 · Holding a Tomato</h2>
+      <div class="field" style="--ring:#ff4d4d">
+        <div class="drone"></div>
+        <div class="ring"></div>
+        <div class="var-tag tag">
+          <div class="var-title">drone</div>
+          <div class="var-row var-number"><span class="var-name">steps</span><span class="var-type">int</span><span class="var-val">3</span></div>
+          <div class="var-row var-entity" style="--tone:#ff4d4d"><span class="var-name">seed</span><span class="var-type">Entity</span><span class="var-val">Tomato</span></div>
+          <div class="var-row var-flag"><span class="var-name">ready</span><span class="var-type">bool</span><span class="var-val">true</span></div>
+        </div>
+      </div>
+      <div class="note">Ring takes the crop colour (tomato red).</div>
+    </div>
+
+    <div class="state">
+      <h2>3 · Changed just now</h2>
+      <div class="field" style="--ring:#ff9a3c">
+        <div class="drone"></div>
+        <div class="ring"></div>
+        <div class="var-tag tag">
+          <div class="var-title">drone</div>
+          <div class="var-row var-entity" style="--tone:#ff9a3c;background:rgba(255,230,120,.55)"><span class="var-name">mut seed</span><span class="var-type">Entity</span><span class="var-val">Carrot</span></div>
+          <div class="var-row var-number"><span class="var-name">steps</span><span class="var-type">int</span><span class="var-val">2</span></div>
+        </div>
+      </div>
+      <div class="note">The changed row flashes yellow, then settles.</div>
+    </div>
+  </div>
+</body>
+</html>
