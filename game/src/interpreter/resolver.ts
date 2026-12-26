@@ -21,6 +21,7 @@ export const BUILTINS: Record<string, number> = {
   wait: 0,
   can_harvest: 0,
   can_move: 1,
+  mow: 0,
   get_pos_x: 0,
   get_pos_y: 0,
   get_ground_type: 0,

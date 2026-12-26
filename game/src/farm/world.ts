@@ -26,6 +26,8 @@ export interface Frame {
   y: number;
   ground: GroundKind[];
   crops: (Crop | null)[];
+  /** Grass height per tile, 0 (bare or freshly cut) to 1 (full height). */
+  grass: number[];
   harvested: number;
   note?: string; // short message such as "harvested carrot"
 }
@@ -56,6 +58,8 @@ export const RIPEN_TICKS: Record<Crop["kind"], number> = {
   Pumpkin: 6,
 };
 export const MAX_ACTIONS = 1500;
+/** How much grass grows back on each tick (1 is full height). */
+export const GRASS_PER_TICK = 0.03;
 
 /** A runtime error raised by the farm (shown as a panic in the output). */
 export class FarmError extends Error {}
@@ -80,6 +84,8 @@ export class Farm {
   stats: Stats = { moves: 0, tills: 0, plants: 0, harvests: 0, waits: 0 };
   ground: GroundKind[][];
   crops: (Crop | null)[][];
+  /** Grass height per tile, 0 to 1. Grass grows back with time and is cut by mow(). */
+  grass: number[][];
   frames: Frame[] = [];
   currentLine = 1;
   private actionCount = 0;
@@ -92,6 +98,7 @@ export class Farm {
       Array.from({ length: this.width }, (_, x) => scenario.ground?.[y]?.[x] ?? "Grassland"),
     );
     this.crops = Array.from({ length: this.height }, () => Array.from({ length: this.width }, () => null));
+    this.grass = this.ground.map((row) => row.map((g) => (g === "Grassland" ? 1 : 0)));
     for (const c of scenario.crops ?? []) {
       this.crops[c.y][c.x] = { kind: c.kind, plantedAt: c.plantedAt ?? 0 };
     }
@@ -112,6 +119,12 @@ export class Farm {
       throw new FarmError(`the shift is over: the drone used more than ${MAX_ACTIONS} actions`);
     }
     this.tick += ticks;
+    // Grass grows back a little on every tick, up to full height.
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) {
+        if (this.ground[y][x] === "Grassland") this.grass[y][x] = Math.min(1, this.grass[y][x] + GRASS_PER_TICK * ticks);
+      }
+    }
     this.record(name, name);
   }
   private record(action: string, note?: string): void {
@@ -123,6 +136,7 @@ export class Farm {
       y: this.y,
       ground: this.ground.flat(),
       crops: this.crops.flat(),
+      grass: this.grass.flat(),
       harvested: this.harvested,
       note,
     });
@@ -182,6 +196,14 @@ export class Farm {
   wait(): void {
     this.stats.waits++;
     this.spend("wait");
+  }
+
+  /** Cut the grass on this tile. Only grassland has grass to cut. */
+  mow(): void {
+    const [x, y] = this.idx();
+    if (this.ground[y][x] !== "Grassland") throw new FarmError("nothing to mow here: mow() cuts grass on Grassland tiles");
+    this.grass[y][x] = 0.08;
+    this.spend("mow");
   }
 
   // ---- sensors (free, no time) ----

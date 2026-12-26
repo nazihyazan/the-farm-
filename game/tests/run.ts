@@ -119,5 +119,18 @@ console.log("Mazes");
   check("hedge message is friendly", funnyFor("a hedge is in the way: check can_move() before you move") !== undefined);
 }
 
+console.log("Grass and mowing");
+{
+  const grassRun = run("fn main() {\n    mow();\n    wait();\n    wait();\n}\n", { width: 2, height: 1 });
+  check("mow runs on grassland", grassRun.ok && !grassRun.error, JSON.stringify(grassRun.error));
+  const cut = grassRun.frames.find((f) => f.action === "mow");
+  check("mow cuts the grass to stubble", !!cut && cut.grass[0] < 0.2, String(cut?.grass[0]));
+  const last = grassRun.frames[grassRun.frames.length - 1];
+  check("grass grows back over time", last.grass[0] > cut!.grass[0], `${cut?.grass[0]} -> ${last.grass[0]}`);
+  const soilMow = run("fn main() {\n    till();\n    mow();\n}\n", { width: 2, height: 1 });
+  check("mow on soil is refused", !soilMow.ok || !!soilMow.error, JSON.stringify(soilMow.error));
+  check("full grass at the start", run("fn main() {}\n", { width: 2, height: 1 }).frames[0].grass[0] === 1);
+}
+
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

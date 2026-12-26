@@ -110,6 +110,8 @@ interface World {
   drone: THREE.Object3D;
   rotors: THREE.Object3D[];
   rotorAngle: number;
+  rotorSpeed: number;
+  droneYaw: number;
   shadow: THREE.Mesh;
   hatGroup: THREE.Group;
   hatKey: string;
@@ -234,7 +236,7 @@ function createWorld(el: HTMLDivElement): World {
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
   camera.position.set(0, 7.5, 7);
 
   const hemi = new THREE.HemisphereLight(0xdfeeff, 0x3a2a18, 1.0);
@@ -384,6 +386,8 @@ function createWorld(el: HTMLDivElement): World {
     drone,
     rotors,
     rotorAngle: 0,
+    rotorSpeed: 14,
+    droneYaw: 0,
     shadow,
     hatGroup,
     hatKey: "",
@@ -516,8 +520,9 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
   };
 
   // Frame the whole board in view.
-  const dist = Math.max(width, height) * 1.05 + 3.2;
-  w.camera.position.set(0, dist * 0.82, dist * 0.7);
+  // A three-quarter view from about 38 degrees up, so the field reads as 3D.
+  const dist = (Math.max(width, height) * 1.05 + 3.2) * 1.12;
+  w.camera.position.set(0, dist * 0.62, dist * 0.8);
   w.controls.target.set(0, 0, 0);
   w.controls.update();
 }
@@ -680,15 +685,17 @@ const grassPos = new THREE.Vector3();
 const grassScale = new THREE.Vector3();
 
 /** Sway the blades with a slow wind wave. Hidden blades get zero scale. */
-function updateGrass(field: GrassField, ground: GroundKind[], now: number) {
+function updateGrass(field: GrassField, ground: GroundKind[], grass: number[], now: number) {
   const t = now / 1000;
   field.blades.forEach((b, i) => {
     const grows = ground[b.tile] === "Grassland";
+    // Freshly cut grass is stubble; it grows back to full height over time.
+    const cut = 0.2 + 0.8 * (grass[b.tile] ?? 1);
     const wind = Math.sin(t * 1.6 + b.phase + b.x * 1.3 + b.z * 0.9) * 0.22 + Math.sin(t * 0.7 + b.x * 2.1) * 0.08;
     grassEuler.set(wind * 0.8, b.yaw, wind);
     grassQuat.setFromEuler(grassEuler);
     grassPos.set(b.x, 0, b.z);
-    const h = grows ? b.height : 0;
+    const h = grows ? b.height * cut : 0;
     grassScale.set(1, h, 1);
     grassMatrix.compose(grassPos, grassQuat, grassScale);
     field.mesh.setMatrixAt(i, grassMatrix);
@@ -718,6 +725,7 @@ function makeCrop(kind: Kind, x: number, z: number): CropView {
     for (const [dx, dy, dz] of [[0.14, 0.3, 0.08], [-0.12, 0.4, -0.1], [0.04, 0.62, 0.12]]) {
       const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), fruitMat);
       fruit.position.set(dx, dy, dz);
+      fruit.userData.fruit = true;
       fruit.castShadow = true;
       group.add(fruit);
       disposables.push(fruit.geometry);
@@ -734,6 +742,7 @@ function makeCrop(kind: Kind, x: number, z: number): CropView {
     group.add(stem);
     const head = new THREE.Group();
     head.position.y = 1.02;
+    head.userData.fruit = true; // the flower opens last
     group.add(head);
     const petalGeo = new THREE.SphereGeometry(0.1, 10, 8);
     for (let i = 0; i < 12; i++) {
@@ -758,6 +767,7 @@ function makeCrop(kind: Kind, x: number, z: number): CropView {
       const rib = new THREE.Mesh(ribGeo, pumpMat);
       rib.scale.set(0.55, 0.7, 0.55);
       rib.position.set(dx, 0.16, 0);
+      rib.userData.fruit = true; // the pumpkin swells last
       rib.castShadow = true;
       group.add(rib);
     }
@@ -792,6 +802,10 @@ function makeCrop(kind: Kind, x: number, z: number): CropView {
       group.add(tuft);
     }
     disposables.push(grassMat);
+  }
+  // Remember each growing part's full size, so growth can scale it up from nothing.
+  for (const child of group.children) {
+    if (child.userData.fruit) child.userData.fullScale = child.scale.clone();
   }
   // Pulsing gold ring under a crop that can be harvested.
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc85a, transparent: true, opacity: 0.5, depthWrite: false });
@@ -837,7 +851,7 @@ function syncBoard(
   const t = clamp((now - w.changedAt) / Math.max(1, frameMs), 0, 1);
 
   // Grass sways every frame; blades on soil or hedges stay hidden.
-  if (board.grass) updateGrass(board.grass, frame.ground, now);
+  if (board.grass) updateGrass(board.grass, frame.ground, frame.grass, now);
 
   // Ground: swap tile materials when a tile changes between grass and soil.
   for (let i = 0; i < board.tiles.length; i++) {
@@ -902,8 +916,16 @@ function setCropView(
     board.crops[i] = view;
   }
   const growth = clamp((tick - crop.plantedAt) / RIPEN_TICKS[crop.kind], 0, 1);
-  const s = 0.45 + 0.55 * growth;
+  // Stages: a sprout that swells quickly at first, then slows as it matures.
+  const s = 0.18 + 0.82 * (1 - Math.pow(1 - growth, 2));
   view.group.scale.set(s, Math.max(0.05, s * flip), s);
+  // Fruit, flowers and pumpkin bulk appear only in the second half of growth.
+  const late = clamp((growth - 0.5) / 0.5, 0, 1);
+  for (const child of view.group.children) {
+    if (!child.userData.fullScale) continue;
+    const full = child.userData.fullScale as THREE.Vector3;
+    child.scale.set(full.x * late + 1e-4, full.y * late + 1e-4, full.z * late + 1e-4);
+  }
   const ripe = growth >= 1;
   view.ring.visible = ripe && flip === 1;
   if (view.ring.visible) {
@@ -960,20 +982,39 @@ function updateDrone(
   const e = glide ? easeInOutCubic(t) : 1;
   const gx = glide ? prev.x + (frame.x - prev.x) * e : frame.x;
   const gy = glide ? prev.y + (frame.y - prev.y) * e : frame.y;
-  const hop = glide ? Math.sin(Math.PI * t) * 0.38 : 0;
+  // `arc` rises and falls across one step: the drone lifts off, flies, and settles.
+  const arc = glide ? Math.sin(Math.PI * t) : 0;
+  const hop = arc * 0.3;
   const bob = Math.sin(now / 420) * 0.03;
-  const lean = glide ? Math.sin(Math.PI * t) : 0;
 
-  w.drone.position.set(worldX(gx, s.width), 1.05 + hop + bob, worldZ(gy, s.height));
-  // Tilt into the direction of travel, like a real quadcopter.
-  w.drone.rotation.z = -(frame.x - prev.x) * lean * 0.2;
-  w.drone.rotation.x = (frame.y - prev.y) * lean * 0.2;
+  // Working actions: the drone drops toward the crop (or the grass when mowing).
+  const mowing = frame.action.startsWith("mow") && s.frameIndex > 0;
+  const working =
+    s.frameIndex > 0 && (mowing || frame.action.startsWith("harvest") || frame.action.startsWith("plant") || frame.action.startsWith("till"));
+  const dip = working ? Math.sin(Math.PI * t) * (mowing ? 0.42 : 0.28) : 0;
+  // Mowing sweeps side to side across the tile, like a real mower pass.
+  const sweep = mowing ? Math.sin(t * Math.PI * 4) * 0.12 : 0;
 
-  w.rotorAngle += dt * (glide ? 42 : 14);
+  // Turn to face the way the drone is flying, the short way round.
+  if (glide) {
+    const target = Math.atan2(frame.x - prev.x, frame.y - prev.y);
+    const diff = Math.atan2(Math.sin(target - w.droneYaw), Math.cos(target - w.droneYaw));
+    w.droneYaw += diff * Math.min(1, dt * 7);
+  }
+
+  w.drone.position.set(worldX(gx, s.width) + sweep, 1.05 + hop + bob - dip, worldZ(gy, s.height));
+  // Pitch forward when speeding up, bank into turns, roll a little during a mow pass.
+  w.drone.rotation.order = "YXZ";
+  w.drone.rotation.set(arc * 0.16, w.droneYaw, sweep * 0.25);
+
+  // Propellers spin up for flying and slow when hovering.
+  const targetSpeed = glide ? 42 : working ? 24 : 14;
+  w.rotorSpeed += (targetSpeed - w.rotorSpeed) * Math.min(1, dt * 4);
+  w.rotorAngle += dt * w.rotorSpeed;
   for (const r of w.rotors) r.rotation.y = w.rotorAngle;
 
   w.shadow.position.set(w.drone.position.x, 0.02, w.drone.position.z);
-  const shrink = 1 - clamp(hop / 0.9, 0, 0.5);
+  const shrink = 1 - clamp((hop + dip) / 0.9, 0, 0.5);
   w.shadow.scale.set(shrink, shrink, 1);
 }
 
@@ -1012,6 +1053,7 @@ function spawnEffects(w: World, width: number, height: number, frames: Frame[], 
   if (frame.action.startsWith("move")) emit(at(prev.x, prev.y), 12, [0.8, 0.7, 0.5], 1.1, 0.8);
   else if (frame.action.startsWith("till")) emit(at(frame.x, frame.y), 16, [0.55, 0.36, 0.2], 0.9, 0.7);
   else if (frame.action.startsWith("plant")) emit(at(frame.x, frame.y), 14, [0.55, 1.0, 0.45], 0.7, 1.0);
+  else if (frame.action.startsWith("mow")) emit(at(frame.x, frame.y), 18, [0.45, 0.9, 0.3], 0.8, 0.9);
   else if (frame.action.startsWith("harvest")) {
     emit(at(frame.x, frame.y), 22, [1.0, 0.85, 0.4], 1.3, 0.9);
     if (frame.harvested > prev.harvested) {
