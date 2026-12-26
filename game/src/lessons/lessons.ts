@@ -56,6 +56,13 @@ const reachedExit = (r: RunResult, rows: string[]) => {
   return !!last && last.x === ex && last.y === ey;
 };
 
+/** The text of a named value in the last frame, or undefined when it is not in scope. */
+const varText = (r: RunResult, name: string) => r.frames.at(-1)?.vars.find((v) => v.name === name)?.text;
+
+/** True when some step planted a crop while the name held the given Entity variant. */
+const plantedWith = (r: RunResult, name: string, variant: string) =>
+  r.frames.some((f) => f.action.startsWith("plant") && f.vars.some((v) => v.name === name && v.entity === variant));
+
 const usesUserFn = (src: string) => /fn\s+(?!main\b)[a-z_]\w*\s*\(/.test(src);
 
 // Small field: 4 wide, 4 tall, all grassland, drone at the top-left corner.
@@ -139,6 +146,72 @@ export const LESSONS: Lesson[] = [
     goals: [
       { text: "Four carrots in row 0", check: (r) => ok(r) && [0, 1, 2, 3].every((x) => r.farm.cropAt(x, 0)?.kind === "Carrot") },
       { text: "Uses a named row_length", check: (_r, s) => /\blet\s+row_length\s*=\s*4\s*;/.test(s) },
+    ],
+  },
+  {
+    id: "watch-the-tag",
+    chapter: "Level 1 · First steps",
+    title: "Watch the Tag",
+    concept: "let mut makes a value you can change, and the drone's tag shows it live",
+    brief:
+      "Start a counter with let mut steps = 0; Move East 3 times, and add 1 to steps after each move. Finish with wait(); so the tag can show the last change. The tag beside the drone should end on steps = 3.",
+    starter: `fn main() {\n    let mut steps = 0;\n    // move East, then steps += 1; three times\n    // finish with wait(); so the tag can show the last change\n}\n`,
+    hint: "A frame is recorded when the drone acts, so the tag shows the value at that moment. steps += 1; after the last move is only seen by the next action: wait(); gives it one.",
+    solution: `fn main() {\n    let mut steps = 0;\n    move_dir(Direction::East);\n    steps += 1;\n    move_dir(Direction::East);\n    steps += 1;\n    move_dir(Direction::East);\n    steps += 1;\n    wait();\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      { text: "The drone moved three tiles East", check: (r) => ok(r) && r.farm.posX() === 3 },
+      { text: "The tag ends on steps = 3", check: (r) => varText(r, "steps") === "3" },
+      { text: "Uses let mut for the counter", check: (_r, s) => /\blet\s+mut\s+steps\s*=\s*0\s*;/.test(s) },
+    ],
+  },
+  {
+    id: "colour-your-seed",
+    chapter: "Level 1 · First steps",
+    title: "Colour Your Seed",
+    concept: "An Entity value is a named crop, and the map shows the one you hold",
+    brief:
+      "Name a Tomato: let seed = Entity::Tomato; Then plant it on the Soil under the drone. Watch the tag and the ring turn tomato-red.",
+    starter: `fn main() {\n    // 1. let seed = Entity::Tomato;\n    // 2. plant(seed);\n}\n`,
+    hint: "The tag lists seed with the crop's name in its colour. The ring under the drone takes the same colour.",
+    solution: `fn main() {\n    let seed = Entity::Tomato;\n    plant(seed);\n}\n`,
+    scenario: { ...FIELD, ground: [["Soil"]] },
+    goals: [
+      { text: "A tomato is planted at (0, 0)", check: (r) => ok(r) && r.farm.cropAt(0, 0)?.kind === "Tomato" },
+      { text: "The tag showed seed = Tomato when planting", check: (r) => plantedWith(r, "seed", "Tomato") },
+    ],
+  },
+  {
+    id: "swap-the-seed",
+    chapter: "Level 1 · First steps",
+    title: "Swap the Seed",
+    concept: "let mut lets you give a name a new value later on",
+    brief:
+      "Plant a Carrot, step East, then change the seed to a Tomato with seed = Entity::Tomato; and plant again. Two crops, two colours.",
+    starter: `fn main() {\n    let mut seed = Entity::Carrot;\n    // plant, move East, change seed to Tomato, plant again\n}\n`,
+    hint: "A name made with let mut can be changed with = . The tag shows the new value from the next action on.",
+    solution: `fn main() {\n    let mut seed = Entity::Carrot;\n    plant(seed);\n    move_dir(Direction::East);\n    seed = Entity::Tomato;\n    plant(seed);\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      { text: "A carrot at (0, 0) and a tomato at (1, 0)", check: (r) => ok(r) && r.farm.cropAt(0, 0)?.kind === "Carrot" && r.farm.cropAt(1, 0)?.kind === "Tomato" },
+      { text: "The tag showed seed = Carrot, then Tomato", check: (r) => plantedWith(r, "seed", "Carrot") && plantedWith(r, "seed", "Tomato") },
+      { text: "Uses let mut for the seed", check: (_r, s) => /\blet\s+mut\s+seed\b/.test(s) },
+    ],
+  },
+  {
+    id: "read-the-ready",
+    chapter: "Level 1 · First steps",
+    title: "Read the Ready",
+    concept: "A bool name holds yes or no, and the tag shows which",
+    brief:
+      "Ask the farm first: let ready = can_harvest(); Then harvest the ripe carrot under the drone. The tag should show ready = true when you pick it.",
+    starter: `fn main() {\n    // 1. let ready = can_harvest();\n    // 2. harvest();\n}\n`,
+    hint: "can_harvest() gives true or false. Naming it with let means the tag shows the answer at the moment you act.",
+    solution: `fn main() {\n    let ready = can_harvest();\n    harvest();\n}\n`,
+    scenario: { ...FIELD, ground: [["Soil"]], crops: [{ x: 0, y: 0, kind: "Carrot" as const, plantedAt: -10 }] },
+    goals: [
+      { text: "The carrot was harvested", check: (r) => ok(r) && r.frames.at(-1)?.harvested === 1 },
+      { text: "The tag showed ready = true at the harvest", check: (r) => r.frames.some((f) => f.action.startsWith("harvest") && f.vars.some((v) => v.name === "ready" && v.text === "true")) },
     ],
   },
   {

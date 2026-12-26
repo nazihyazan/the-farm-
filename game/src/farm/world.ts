@@ -18,6 +18,20 @@ export interface EnumValue {
   variant: string;
 }
 
+/** One named value the code holds at a step, shown live on the map. */
+export interface ScopeVar {
+  name: string;
+  mut: boolean;
+  /** The Rust-style type, such as int, bool, Entity or &str. */
+  type: string;
+  /** The value as the player reads it: 3, true, Carrot, "text". */
+  text: string;
+  /** Picks the colour: number, flag, text, entity, enum, range or unit. */
+  tone: "number" | "flag" | "text" | "entity" | "enum" | "range" | "unit";
+  /** For Entity values, the variant name (Carrot, Tomato...). */
+  entity?: string;
+}
+
 export interface Frame {
   action: string;
   line: number;
@@ -29,6 +43,8 @@ export interface Frame {
   /** Grass height per tile, 0 (bare or freshly cut) to 1 (full height). */
   grass: number[];
   harvested: number;
+  /** The named values the code holds at this step. */
+  vars: ScopeVar[];
   note?: string; // short message such as "harvested carrot"
 }
 
@@ -88,6 +104,8 @@ export class Farm {
   grass: number[][];
   frames: Frame[] = [];
   currentLine = 1;
+  /** Set by the evaluator: lists the named values in scope right now. */
+  scopeSource?: () => ScopeVar[];
   private actionCount = 0;
 
   constructor(scenario: Scenario) {
@@ -138,6 +156,7 @@ export class Farm {
       crops: this.crops.flat(),
       grass: this.grass.flat(),
       harvested: this.harvested,
+      vars: this.scopeSource ? this.scopeSource() : [],
       note,
     });
   }

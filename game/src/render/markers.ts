@@ -16,6 +16,21 @@ const COLOUR: Record<MarkerAction, number> = {
   idle: 0x9fb4c7,
 };
 
+/** The colour of each crop, shared by the focus ring and the variable tag on the map. */
+export const ENTITY_COLOUR: Record<string, number> = {
+  None: 0x9fb4c7,
+  Grass: 0x7bd34c,
+  Carrot: 0xff9a3c,
+  Tomato: 0xff4d4d,
+  Sunflower: 0xffd23a,
+  Pumpkin: 0xe8731e,
+};
+
+export function entityHex(variant: string): string {
+  const c = ENTITY_COLOUR[variant] ?? 0xffffff;
+  return `#${c.toString(16).padStart(6, "0")}`;
+}
+
 export function actionOf(action: string): MarkerAction {
   if (action.startsWith("move")) return "move";
   if (action.startsWith("plant")) return "plant";
@@ -41,7 +56,6 @@ export class TileMarkers {
   private readonly focusMat: THREE.MeshBasicMaterial;
   private readonly ripples: Ripple[] = [];
   private readonly owned: { dispose(): void }[] = [];
-  private focusColour = new THREE.Color(COLOUR.idle);
   private focusAge = 1;
   private lastAction: MarkerAction = "idle";
 
@@ -71,19 +85,22 @@ export class TileMarkers {
     scene.add(this.group);
   }
 
-  /** Moves the focus ring to a tile and gives it the colour of the action. */
-  point(x: number, z: number, action: string) {
+  /**
+   * Moves the focus ring to a tile. Its colour is the action's colour, unless
+   * the code holds a crop: then it takes that crop's colour, so the player sees
+   * which value the drone is working with.
+   */
+  point(x: number, z: number, action: string, tint?: number) {
     const kind = actionOf(action);
     this.focus.position.x = x;
     this.focus.position.z = z;
     this.focus.visible = true;
     if (kind !== this.lastAction) {
       this.lastAction = kind;
-      this.focusColour.set(COLOUR[kind]);
-      this.focusMat.color.copy(this.focusColour);
       this.focusAge = 0;
       this.spawnRipple(x, z, kind);
     }
+    this.focusMat.color.set(tint ?? COLOUR[kind]);
   }
 
   hide() {

@@ -75,6 +75,24 @@ check("if/else chain", out('fn main() { let x = 5; if x > 10 { println!("big"); 
 check("break and continue", out('fn main() { let mut s = 0; for i in 0..10 { if i == 2 { continue; } if i == 5 { break; } s += i; } println!("{}", s); }').output[0] === "8");
 check("inclusive range", out("fn main() { for i in 1..=3 { println!(\"{}\", i); } }").output.join(",") === "1,2,3");
 check("recursion", out("fn fact(n: i32) -> i32 { if n <= 1 { return 1; } n * fact(n - 1) } fn main() { println!(\"{}\", fact(5)); }").output[0] === "120");
+check("frames record each named value with its type", (() => {
+  const r = run("fn main() { let n = 3; let ok = true; let mut s = 1; s += 1; move_dir(Direction::East); wait(); }", { width: 4, height: 4 });
+  const last = r.frames.at(-1)?.vars ?? [];
+  const n = last.find((v) => v.name === "n");
+  const flag = last.find((v) => v.name === "ok");
+  const s2 = last.find((v) => v.name === "s");
+  return n?.type === "int" && n.text === "3" && flag?.type === "bool" && flag.text === "true" && s2?.mut === true && s2.text === "2";
+})());
+check("shadowing shows the inner value once", (() => {
+  const r = run("fn main() { let x = 1; if x == 1 { let x = 5; wait(); } }", { width: 4, height: 4 });
+  const xs = (r.frames.at(-1)?.vars ?? []).filter((v) => v.name === "x");
+  return xs.length === 1 && xs[0].text === "5";
+})());
+check("entity values carry their crop name for the tag", (() => {
+  const r = run("fn main() { let seed = Entity::Tomato; wait(); }", { width: 4, height: 4 });
+  const v = (r.frames.at(-1)?.vars ?? []).find((x) => x.name === "seed");
+  return v?.tone === "entity" && v.entity === "Tomato";
+})());
 check("escaped braces", out('fn main() { println!("{{ok}} {}", 1); }').output[0] === "{ok} 1");
 
 console.log("Locked features");

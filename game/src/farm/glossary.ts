@@ -8,6 +8,9 @@ export interface Word {
 }
 
 export const GLOSSARY: Word[] = [
+  { word: "mut", pattern: /\bmut\b/, meaning: "lets a named value change later. Without mut, the box is sealed and = will not work." },
+  { word: "Entity", pattern: /\bEntity\b/, meaning: "a list of crops, like Entity::Carrot. The drone's tag shows the crop you are holding." },
+  { word: "bool", pattern: /\bbool\b/, meaning: "a true-or-false value, like the answer from can_harvest()." },
   { word: "fn", pattern: /\bfn\b/, meaning: "a function: a named block of code. main is where the drone starts." },
   { word: "let", pattern: /\blet\b/, meaning: "gives a value a name, like a labelled box: let seed = Entity::Carrot;" },
   { word: "for", pattern: /\bfor\b/, meaning: "repeats the code inside { } a set number of times." },

@@ -318,6 +318,7 @@ export function App() {
                 hats={earned}
                 season={season}
                 fast={fast}
+                vars={frames[frameIndex]?.vars ?? []}
               />
             </div>
           </div>

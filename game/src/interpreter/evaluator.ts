@@ -1,7 +1,7 @@
 // Tree-walking evaluator for the Rust subset. Farm actions are dispatched to
 // the Farm world, so every drone action changes the farm the player sees.
 import type { Block, Expr, FnDecl, Program, Stmt } from "./ast";
-import { Farm, FarmError, EnumValue } from "../farm/world";
+import { Farm, FarmError, EnumValue, ScopeVar } from "../farm/world";
 
 export type Value = number | boolean | string | EnumValue | RangeValue | "unit";
 
@@ -32,13 +32,46 @@ interface Cell {
 
 class Env {
   private vars = new Map<string, Cell>();
-  constructor(private parent?: Env) {}
+  constructor(readonly parent?: Env) {}
   define(name: string, value: Value, mut: boolean) {
     this.vars.set(name, { value, mut });
   }
   cell(name: string): Cell | undefined {
     return this.vars.get(name) ?? this.parent?.cell(name);
   }
+  /** This block's own names, in the order they were declared. */
+  own(): [string, Cell][] {
+    return [...this.vars.entries()];
+  }
+}
+
+/**
+ * Lists the names visible from env, outermost first. A name that is shadowed
+ * in an inner block shows its inner value, once, in its first position.
+ */
+export function snapshotScope(env: Env): ScopeVar[] {
+  const chain: Env[] = [];
+  for (let e: Env | undefined = env; e; e = e.parent) chain.unshift(e);
+  const seen = new Map<string, { name: string; cell: Cell }>();
+  for (const scope of chain) {
+    for (const [name, cell] of scope.own()) seen.set(name, { name, cell });
+  }
+  return [...seen.values()].map((c) => describe(c.name, c.cell));
+}
+
+function describe(name: string, c: Cell): ScopeVar {
+  const v = c.value;
+  const base = { name, mut: c.mut };
+  if (typeof v === "number") return { ...base, type: "int", tone: "number", text: String(v) };
+  if (typeof v === "boolean") return { ...base, type: "bool", tone: "flag", text: String(v) };
+  if (v === "unit") return { ...base, type: "()", tone: "unit", text: "()" };
+  if (typeof v === "string") return { ...base, type: "&str", tone: "text", text: `"${v}"` };
+  if (typeof v === "object" && v !== null && "lo" in v) {
+    return { ...base, type: "Range", tone: "range", text: display(v) };
+  }
+  const en = v as EnumValue;
+  if (en.enumName === "Entity") return { ...base, type: "Entity", tone: "entity", text: en.variant, entity: en.variant };
+  return { ...base, type: en.enumName, tone: "enum", text: en.variant };
 }
 
 export function display(v: Value): string {
@@ -227,6 +260,8 @@ export function evaluate(program: Program, farm: Farm, output: string[]): void {
   const execStmt = (s: Stmt, env: Env): void => {
     tick(s);
     farm.currentLine = s.line;
+    // Every farm action records the names in scope at that moment.
+    farm.scopeSource = () => snapshotScope(env);
     switch (s.k) {
       case "let":
         env.define(s.name, s.init ? evalExpr(s.init, env) : "unit", s.mut);

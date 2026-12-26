@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Crop, Frame, GroundKind, Season } from "../farm/world";
+import type { Crop, Frame, GroundKind, ScopeVar, Season } from "../farm/world";
 import { RIPEN_TICKS } from "../farm/world";
 import type { HatId } from "../farm/messages";
 import { approach, clamp, easeOutBack } from "../render/anim";
@@ -25,7 +25,7 @@ import {
   type Pond,
   type Terrain,
 } from "../render/ground";
-import { TileMarkers } from "../render/markers";
+import { ENTITY_COLOUR, TileMarkers, entityHex } from "../render/markers";
 import { CameraRig } from "../render/cinematic";
 import { buildHat, bestHat, hatTilt } from "../render/hats";
 import { buildWildlife, type Wildlife } from "../render/wildlife";
@@ -42,6 +42,8 @@ interface Props {
   season?: Season;
   /** Fewer grass blades, fewer leaves and no ambient particles, for slower computers. */
   fast?: boolean;
+  /** The named values the code holds at this step, shown in the tag beside the drone. */
+  vars?: ScopeVar[];
 }
 
 type Kind = Crop["kind"];
@@ -133,9 +135,10 @@ const worldZ = (y: number, h: number) => y - (h - 1) / 2;
  * the director flies from frame to frame. Motion comes from springs, keyframes
  * and noise, so it modulates instead of moving on one fixed beat.
  */
-export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats, season = "summer", fast = false }: Props) {
+export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats, season = "summer", fast = false, vars = [] }: Props) {
   const mount = useRef<HTMLDivElement>(null);
   const bubbleEl = useRef<HTMLDivElement>(null);
+  const tagEl = useRef<HTMLDivElement>(null);
   const latest = useRef({ width, height, frames, frameIndex, frameMs, hats, season, fast });
   latest.current = { width, height, frames, frameIndex, frameMs, hats, season, fast };
   const world = useRef<World | null>(null);
@@ -195,6 +198,14 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
           const sy = ((1 - p.y) / 2) * el.clientHeight;
           bubbleNode.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -100%)`;
         }
+        // The variable tag sits to the right of the drone, at the height of its head.
+        const tagNode = tagEl.current;
+        if (tagNode) {
+          const p = w.drone.root.position.clone().add(new THREE.Vector3(0, 0.6, 0)).project(w.camera);
+          const sx = ((p.x + 1) / 2) * el.clientWidth;
+          const sy = ((1 - p.y) / 2) * el.clientHeight;
+          tagNode.style.transform = `translate(${sx + 22}px, ${sy}px) translateY(-50%)`;
+        }
         raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
@@ -227,6 +238,38 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
       <div className="bubble3d" ref={bubbleEl} hidden={!bubble}>
         <span className="bubble-pop" key={bubble}>{bubble}</span>
       </div>
+      <VarTag vars={vars} tagRef={tagEl} />
+    </div>
+  );
+}
+
+/**
+ * The drone's tag: the named values in the code, one row each. A row is keyed
+ * by its name and value, so it re-mounts (and flashes) only when the value changes.
+ */
+function VarTag({ vars, tagRef }: { vars: ScopeVar[]; tagRef: RefObject<HTMLDivElement | null> }) {
+  const shown = vars.slice(0, 6);
+  return (
+    <div className="var-tag" ref={tagRef}>
+      <div className="var-title">drone</div>
+      {shown.length === 0 ? (
+        <div className="var-empty">no names yet: try let</div>
+      ) : (
+        shown.map((v) => (
+          <div
+            key={`${v.name}=${v.text}`}
+            className={`var-row var-${v.tone}`}
+            style={v.tone === "entity" && v.entity ? { ["--tone" as string]: entityHex(v.entity) } : undefined}
+          >
+            <span className="var-name">
+              {v.mut ? "mut " : ""}
+              {v.name}
+            </span>
+            <span className="var-type">{v.type}</span>
+            <span className="var-val">{v.text}</span>
+          </div>
+        ))
+      )}
     </div>
   );
 }
@@ -595,7 +638,10 @@ function updateDrone(w: World, s: Live, now: number, dt: number) {
   (w.shadowBlob.material as THREE.MeshBasicMaterial).opacity = 0.2 + 0.25 * shrink;
 
   // The focus ring marks the tile the drone is working on, in the colour of its action.
-  w.markers.point(worldX(frame.x, s.width), worldZ(frame.y, s.height), frame.action);
+  // The ring takes the colour of the last crop the code holds, if any.
+  const held = [...frame.vars].reverse().find((v) => v.tone === "entity" && v.entity);
+  const tint = held?.entity ? ENTITY_COLOUR[held.entity] : undefined;
+  w.markers.point(worldX(frame.x, s.width), worldZ(frame.y, s.height), frame.action, tint);
   w.markers.update(dt, now / 1000);
 
   // Camera: lean a little toward the drone, and narrow the view for a moment on a harvest.
