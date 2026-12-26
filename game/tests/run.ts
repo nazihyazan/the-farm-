@@ -3,6 +3,7 @@ import { compile, run } from "../src/interpreter";
 import { LESSONS } from "../src/lessons/lessons";
 import { funnyFor } from "../src/farm/messages";
 import { EMPTY_STATS, achievements, newlyUnlocked } from "../src/farm/achievements";
+import { wordsIn } from "../src/farm/glossary";
 
 let failures = 0;
 const check = (name: string, cond: boolean, detail = "") => {
@@ -130,6 +131,15 @@ console.log("Grass and mowing");
   const soilMow = run("fn main() {\n    till();\n    mow();\n}\n", { width: 2, height: 1 });
   check("mow on soil is refused", !soilMow.ok || !!soilMow.error, JSON.stringify(soilMow.error));
   check("full grass at the start", run("fn main() {}\n", { width: 2, height: 1 }).frames[0].grass[0] === 1);
+}
+
+console.log("Glossary");
+{
+  const words = wordsIn("let seed = Entity::Carrot; for _ in 0..4 { plant(seed); }").map((w) => w.word);
+  check("finds let", words.includes("let"));
+  check("finds ::", words.includes("::"));
+  check("finds for", words.includes("for"));
+  check("ignores words not used", !words.includes("while"));
 }
 
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);

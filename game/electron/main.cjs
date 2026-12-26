@@ -1,14 +1,18 @@
 // Electron entry point: opens the game in a native window. The game has no
 // server and no network access; everything runs locally in the renderer.
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, screen } = require("electron");
 const path = require("path");
 
 function createWindow() {
+  // Fit the window to the screen, so small laptops can see the whole dashboard.
+  const area = screen.getPrimaryDisplay().workAreaSize;
+  const width = Math.min(1280, area.width - 40);
+  const height = Math.min(820, area.height - 60);
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1100,
-    minHeight: 720,
+    width,
+    height,
+    minWidth: 960,
+    minHeight: 640,
     title: "Rust Farm",
     backgroundColor: "#1d232b",
     webPreferences: {

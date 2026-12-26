@@ -4,6 +4,7 @@ import type { Feature, Locks } from "../interpreter/features";
 import { LESSONS, FEATURE_UNLOCK_LESSON, type Lesson } from "../lessons/lessons";
 import { HATS, funnyFor, type HatId } from "../farm/messages";
 import { EMPTY_STATS, achievements, type PlayStats } from "../farm/achievements";
+import { wordsIn } from "../farm/glossary";
 import type { Frame, Season } from "../farm/world";
 import { Editor } from "./Editor";
 import { FarmCanvas } from "./FarmCanvas";
@@ -13,6 +14,7 @@ const CODE_KEY = "rustfarm-code-v1";
 const DONE_KEY = "rustfarm-done-v1";
 const HATS_KEY = "rustfarm-hats-v1";
 const STATS_KEY = "rustfarm-stats-v1";
+const FAST_KEY = "rustfarm-fast-v1";
 const TOAST_MS = 3200;
 
 interface Toast {
@@ -75,6 +77,7 @@ export function App() {
   const [muted, setMutedState] = useState(isMuted());
   const [stats, setStats] = useState<PlayStats>(() => ({ ...EMPTY_STATS, ...load<Partial<PlayStats>>(STATS_KEY, {}) }));
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [fast, setFast] = useState<boolean>(() => localStorage.getItem(FAST_KEY) === "on");
 
   const code = codes[lesson.id] ?? (SHOT_LESSON ? lesson.solution : lesson.starter);
   const season: Season = (SHOT_SEASON ?? lesson.scenario.season ?? "summer") as Season;
@@ -314,6 +317,7 @@ export function App() {
                 bubble={bubble}
                 hats={earned}
                 season={season}
+                fast={fast}
               />
             </div>
           </div>
@@ -383,6 +387,24 @@ export function App() {
             <div className="stack">
               <h3>{lesson.title}</h3>
               <p>{lesson.hint}</p>
+              {(() => {
+                const words = wordsIn(`${lesson.brief} ${lesson.hint} ${lesson.starter}`);
+                return words.length ? (
+                  <>
+                    <div className="section-title">Words in this lesson</div>
+                    <dl className="glossary">
+                      {words.map((w) => (
+                        <div key={w.word}>
+                          <dt>
+                            <code>{w.word}</code>
+                          </dt>
+                          <dd>{w.meaning}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </>
+                ) : null;
+              })()}
               <button onClick={() => setPanel("solution")}>📖 Show the solution</button>
             </div>
           )}
@@ -489,6 +511,17 @@ export function App() {
               <label className="setting">
                 <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
                 Live preview (run while typing)
+              </label>
+              <label className="setting">
+                <input
+                  type="checkbox"
+                  checked={fast}
+                  onChange={(e) => {
+                    setFast(e.target.checked);
+                    localStorage.setItem(FAST_KEY, e.target.checked ? "on" : "off");
+                  }}
+                />
+                Fast graphics (for slower computers)
               </label>
               <div className="muted">Shortcuts: Ctrl+Enter run · Alt+← / Alt+→ previous or next lesson · Esc close panel</div>
             </div>

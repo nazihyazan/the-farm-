@@ -278,3 +278,23 @@ button:active:not(:disabled) {
 .app.shot .toasts {
   display: none;
 }
+
+/* Glossary in the Hint panel. */
+.glossary {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.glossary dt {
+  margin-top: 4px;
+}
+.glossary dt code {
+  color: #9fe3ad;
+  font-size: 13px;
+}
+.glossary dd {
+  margin: 0 0 0 8px;
+  color: #cfd8d2;
+  font-size: 13px;
+  line-height: 1.4;
+}

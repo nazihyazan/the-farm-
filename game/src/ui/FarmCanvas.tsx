@@ -19,6 +19,8 @@ interface Props {
   bubble?: string;
   hats: HatId[];
   season?: Season;
+  /** Fewer grass blades and a lower pixel ratio, for slower computers. */
+  fast?: boolean;
 }
 
 type Kind = Crop["kind"];
@@ -29,6 +31,8 @@ interface CropView {
   ring: THREE.Mesh;
   rootMat?: THREE.MeshStandardMaterial;
   disposables: { dispose(): void }[];
+  /** When this crop appeared; it pops in over the first moment. 0 means it is already grown. */
+  bornAt: number;
 }
 
 interface Board {
@@ -112,6 +116,8 @@ interface World {
   rotorAngle: number;
   rotorSpeed: number;
   droneYaw: number;
+  /** The fast-mode setting last applied to the renderer. */
+  pixelFast: boolean;
   shadow: THREE.Mesh;
   hatGroup: THREE.Group;
   hatKey: string;
@@ -122,6 +128,12 @@ interface World {
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** Overshoots a little past 1 and settles: a springy "pop". */
+const easeOutBack = (t: number) => {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+};
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 // Board coordinates: tile (0,0) is at the back-left. The board is centred on the origin.
@@ -130,11 +142,11 @@ const worldZ = (y: number, h: number) => y - (h - 1) / 2;
 
 // The farm is a real 3D scene: tiles with thickness, crops that grow, a drone
 // that glides and hops, particles and a "+1". The camera orbits with the mouse.
-export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats, season = "summer" }: Props) {
+export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats, season = "summer", fast = false }: Props) {
   const mount = useRef<HTMLDivElement>(null);
   const bubbleEl = useRef<HTMLDivElement>(null);
-  const latest = useRef({ width, height, frames, frameIndex, frameMs, hats, season });
-  latest.current = { width, height, frames, frameIndex, frameMs, hats, season };
+  const latest = useRef({ width, height, frames, frameIndex, frameMs, hats, season, fast });
+  latest.current = { width, height, frames, frameIndex, frameMs, hats, season, fast };
   const world = useRef<World | null>(null);
   const [ready, setReady] = useState(FARM_MODELS !== null);
 
@@ -179,7 +191,12 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const s = latest.current;
-      syncBoard(w, s.width, s.height, s.frames, s.frameIndex, s.frameMs, now, s.season);
+      if (s.fast !== w.pixelFast) {
+        w.pixelFast = s.fast;
+        w.renderer.setPixelRatio(s.fast ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+        resize();
+      }
+      syncBoard(w, s.width, s.height, s.frames, s.frameIndex, s.frameMs, now, s.season, s.fast);
       syncHats(w, s.hats);
       updateDrone(w, s, now, dt);
       updateFx(w.fx, dt);
@@ -388,6 +405,7 @@ function createWorld(el: HTMLDivElement): World {
     rotorAngle: 0,
     rotorSpeed: 14,
     droneYaw: 0,
+    pixelFast: false,
     shadow,
     hatGroup,
     hatKey: "",
@@ -459,7 +477,7 @@ function tileMaterials(top: number, side: number): THREE.MeshStandardMaterial[] 
   return [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
 }
 
-function buildBoard(w: World, width: number, height: number, ground: GroundKind[], season: Season) {
+function buildBoard(w: World, width: number, height: number, ground: GroundKind[], season: Season, fast: boolean) {
   const p = PALETTES[season];
   w.hemi.color.setHex(p.sky);
   w.hemi.groundColor.setHex(p.ground);
@@ -503,7 +521,7 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
     }
   }
   addTrees(group, width, height, leafMats, rand);
-  const grass = buildGrass(group, width, height, p, rand);
+  const grass = buildGrass(group, width, height, p, rand, fast);
   extraMats.push(grass.mesh.material as THREE.Material);
   w.scene.add(group);
   w.board = {
@@ -637,9 +655,9 @@ function addTrees(group: THREE.Group, width: number, height: number, leaves: Lea
 }
 
 /** Thin blades of grass on every tile, drawn as one instanced mesh. */
-function buildGrass(group: THREE.Group, width: number, height: number, p: Palette, rand: () => number): GrassField {
+function buildGrass(group: THREE.Group, width: number, height: number, p: Palette, rand: () => number, fast: boolean): GrassField {
   // A tuft model holds several blades, so fewer tufts cover a tile. Tufts are scaled up to full height.
-  const perTile = FARM_MODELS ? 14 : 40;
+  const perTile = FARM_MODELS ? (fast ? 6 : 14) : fast ? 14 : 40;
   const heightScale = FARM_MODELS ? 2.6 : 1;
   const blades: Blade[] = [];
   for (let y = 0; y < height; y++) {
@@ -815,7 +833,7 @@ function makeCrop(kind: Kind, x: number, z: number): CropView {
   ring.visible = false;
   group.add(ring);
   disposables.push(ring.geometry, ringMat);
-  return { kind, group, ring, rootMat, disposables };
+  return { kind, group, ring, rootMat, disposables, bornAt: 0 };
 }
 
 function disposeCrop(c: CropView) {
@@ -835,13 +853,14 @@ function syncBoard(
   frameMs: number,
   now: number,
   season: Season,
+  fast: boolean,
 ) {
   // The hedge layout comes from the first frame, which holds the scenario's ground.
   const ground = frames[0]?.ground ?? [];
   const hedges = ground.map((g) => (g === "Hedge" ? "#" : ".")).join("");
-  const key = `${width}x${height}:${season}:${hedges}`;
+  const key = `${width}x${height}:${season}:${hedges}:${fast ? "fast" : "full"}`;
   if (!w.board || w.boardKey !== key) {
-    buildBoard(w, width, height, ground, season);
+    buildBoard(w, width, height, ground, season, fast);
     w.boardKey = key;
   }
   const board = w.board!;
@@ -912,12 +931,14 @@ function setCropView(
       disposeCrop(view);
     }
     view = makeCrop(crop.kind, worldX(x, width), worldZ(y, height));
+    view.bornAt = now; // the crop pops in when it appears
     board.group.add(view.group);
     board.crops[i] = view;
   }
   const growth = clamp((tick - crop.plantedAt) / RIPEN_TICKS[crop.kind], 0, 1);
   // Stages: a sprout that swells quickly at first, then slows as it matures.
-  const s = 0.18 + 0.82 * (1 - Math.pow(1 - growth, 2));
+  const pop = view.bornAt ? easeOutBack(clamp((now - view.bornAt) / 450, 0, 1)) : 1;
+  const s = (0.18 + 0.82 * (1 - Math.pow(1 - growth, 2))) * Math.max(0.001, pop);
   view.group.scale.set(s, Math.max(0.05, s * flip), s);
   // Fruit, flowers and pumpkin bulk appear only in the second half of growth.
   const late = clamp((growth - 0.5) / 0.5, 0, 1);

@@ -110,6 +110,38 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "name-the-seed",
+    chapter: "Level 1 · First steps",
+    title: "Name Your Seed",
+    concept: "let gives a value a name you can use later",
+    brief:
+      "Before you plant, put the seed in a named box: let seed = Entity::Carrot; Then plant(seed); on the Soil tile under the drone.",
+    starter: `fn main() {\n    // 1. let seed = Entity::Carrot;\n    // 2. plant(seed);\n}\n`,
+    hint: "let seed = Entity::Carrot; names the value. Then plant(seed); uses the name instead of repeating the value.",
+    solution: `fn main() {\n    let seed = Entity::Carrot;\n    plant(seed);\n}\n`,
+    scenario: { ...FIELD, ground: [["Soil"]] },
+    goals: [
+      { text: "A carrot is planted at (0, 0)", check: (r) => ok(r) && r.farm.cropAt(0, 0)?.kind === "Carrot" },
+      { text: "Uses let to name the seed", check: (_r, s) => /\blet\s+seed\b/.test(s) },
+    ],
+  },
+  {
+    id: "name-the-row",
+    chapter: "Level 1 · First steps",
+    title: "Name Your Row",
+    concept: "A named number can be used as a loop's length",
+    brief:
+      "Name the row length first: let row_length = 4; Then plant a carrot and move East, row_length times, using a for loop.",
+    starter: `fn main() {\n    let row_length = 4;\n    // loop row_length times: plant a carrot, then move East\n}\n`,
+    hint: "for _ in 0..row_length { ... } runs the body row_length times.",
+    solution: `fn main() {\n    let row_length = 4;\n    for _ in 0..row_length {\n        plant(Entity::Carrot);\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      { text: "Four carrots in row 0", check: (r) => ok(r) && [0, 1, 2, 3].every((x) => r.farm.cropAt(x, 0)?.kind === "Carrot") },
+      { text: "Uses a named row_length", check: (_r, s) => /\blet\s+row_length\s*=\s*4\s*;/.test(s) },
+    ],
+  },
+  {
     id: "for-walk",
     chapter: "Level 2 · Loops & decisions",
     title: "Walk the Row",
