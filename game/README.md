@@ -95,3 +95,16 @@ npm install --no-save playwright@1.47.2 && npx playwright install chromium
 node scripts/screenshots.mjs
 python3 scripts/analyze_screens.py   # writes screens/report.md
 ```
+
+## 3D models (Blender)
+
+The drone, trees, hedge bushes and grass tuft are built with Blender and shipped as `public/models/*.glb`. To rebuild them:
+
+```sh
+# Option 1: Blender installed
+blender --background --python models/build_models.py
+# Option 2: Blender as a Python module
+pip install bpy && python models/build_models.py
+```
+
+The game loads the models at start-up. If they fail to load, it falls back to simple shapes.

@@ -1,9 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Crop, Frame, GroundKind, Season } from "../farm/world";
 import { RIPEN_TICKS } from "../farm/world";
 import type { HatId } from "../farm/messages";
+import { loadFarmModels, type FarmModels } from "./models";
+
+// Models from Blender. Set once loaded; until then, or if loading fails, the scene uses simple shapes.
+let FARM_MODELS: FarmModels | null = null;
 
 interface Props {
   width: number;
@@ -103,7 +107,7 @@ interface World {
   controls: OrbitControls;
   board: Board | null;
   boardKey: string;
-  drone: THREE.Group;
+  drone: THREE.Object3D;
   rotors: THREE.Object3D[];
   rotorAngle: number;
   shadow: THREE.Mesh;
@@ -130,9 +134,28 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
   const latest = useRef({ width, height, frames, frameIndex, frameMs, hats, season });
   latest.current = { width, height, frames, frameIndex, frameMs, hats, season };
   const world = useRef<World | null>(null);
+  const [ready, setReady] = useState(FARM_MODELS !== null);
 
-  // Mount the 3D world once.
+  // Load the Blender models first. A failed load leaves the simple shapes in place.
   useEffect(() => {
+    if (FARM_MODELS) return;
+    let alive = true;
+    loadFarmModels()
+      .then((m) => {
+        FARM_MODELS = m;
+      })
+      .catch((err) => console.warn("farm models did not load, using simple shapes", err))
+      .finally(() => {
+        if (alive) setReady(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Mount the 3D world once the models are ready.
+  useEffect(() => {
+    if (!ready) return;
     const el = mount.current!;
     const w = createWorld(el);
     world.current = w;
@@ -179,7 +202,7 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
       w.dispose();
       world.current = null;
     };
-  }, []);
+  }, [ready]);
 
   // Each new step restarts the glide and throws particles.
   useEffect(() => {
@@ -232,8 +255,15 @@ function createWorld(el: HTMLDivElement): World {
   controls.maxPolarAngle = Math.PI * 0.46;
   controls.target.set(0, 0, 0);
 
-  const drone = new THREE.Group();
+  const drone = FARM_MODELS ? FARM_MODELS.drone.clone(true) : new THREE.Group();
   const rotors: THREE.Object3D[] = [];
+  if (FARM_MODELS) {
+    drone.traverse((o) => {
+      if (o.name.startsWith("Prop_")) rotors.push(o);
+    });
+  }
+  // Simple drone shapes, used only when the Blender model did not load.
+  if (!FARM_MODELS) {
   // Quadcopter: carbon-fibre X frame, white shell, motors with props, a gimbal camera and skids.
   const carbon = new THREE.MeshStandardMaterial({ color: 0x1d2228, roughness: 0.35, metalness: 0.2 });
   const shellMat = new THREE.MeshStandardMaterial({ color: 0xeef1f4, roughness: 0.4, metalness: 0.05 });
@@ -315,6 +345,7 @@ function createWorld(el: HTMLDivElement): World {
       leg.position.set(sx, -0.09, sz);
       drone.add(leg);
     }
+  }
   }
   const hatGroup = new THREE.Group();
   hatGroup.position.set(0, 0.16, 0);
@@ -526,9 +557,28 @@ function leafPalette(p: Palette): LeafPalette {
 }
 
 /** A hedge: a dark base block topped with a cluster of leaves. */
+/** A copy of a Blender model whose leaves take a colour from the season. */
+function dressModel(model: THREE.Object3D, leaves: LeafPalette, rand: () => number): THREE.Object3D {
+  const copy = model.clone(true);
+  copy.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.castShadow = true;
+    if (o.material instanceof THREE.Material && o.material.name === "Leaves") {
+      o.material = leaves.mats[Math.floor(rand() * leaves.mats.length)];
+    } else if (o.material instanceof THREE.Material && o.material.name === "Trunk") {
+      o.material = leaves.trunk;
+    }
+  });
+  return copy;
+}
+
 function makeBush(x: number, z: number, leaves: LeafPalette, rand: () => number): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
+  if (FARM_MODELS) {
+    g.add(dressModel(FARM_MODELS.bush, leaves, rand));
+    return g;
+  }
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.3, 0.86), leaves.trunk);
   base.position.y = 0.12;
   base.castShadow = true;
@@ -559,6 +609,11 @@ function addTrees(group: THREE.Group, width: number, height: number, leaves: Lea
     tree.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
     tree.scale.setScalar(0.85 + rand() * 0.5);
     tree.rotation.y = rand() * Math.PI;
+    if (FARM_MODELS) {
+      tree.add(dressModel(FARM_MODELS.tree, leaves, rand));
+      group.add(tree);
+      continue;
+    }
     const trunk = new THREE.Mesh(trunkGeo, leaves.trunk);
     trunk.castShadow = true;
     tree.add(trunk);
@@ -578,7 +633,9 @@ function addTrees(group: THREE.Group, width: number, height: number, leaves: Lea
 
 /** Thin blades of grass on every tile, drawn as one instanced mesh. */
 function buildGrass(group: THREE.Group, width: number, height: number, p: Palette, rand: () => number): GrassField {
-  const perTile = 40;
+  // A tuft model holds several blades, so fewer tufts cover a tile. Tufts are scaled up to full height.
+  const perTile = FARM_MODELS ? 14 : 40;
+  const heightScale = FARM_MODELS ? 2.6 : 1;
   const blades: Blade[] = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -589,14 +646,19 @@ function buildGrass(group: THREE.Group, width: number, height: number, p: Palett
           x: worldX(x, width) + (rand() - 0.5) * 0.86,
           z: worldZ(y, height) + (rand() - 0.5) * 0.86,
           yaw: rand() * Math.PI * 2,
-          height: 0.55 + rand() * 0.9,
+          height: (0.55 + rand() * 0.9) * heightScale,
           phase: rand() * Math.PI * 2,
         });
       }
     }
   }
-  const geo = new THREE.ConeGeometry(0.02, 0.22, 3);
-  geo.translate(0, 0.11, 0);
+  let geo: THREE.BufferGeometry;
+  if (FARM_MODELS) {
+    geo = FARM_MODELS.tuft;
+  } else {
+    geo = new THREE.ConeGeometry(0.02, 0.22, 3);
+    geo.translate(0, 0.11, 0);
+  }
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
   const mesh = new THREE.InstancedMesh(geo, mat, blades.length);
   const light = new THREE.Color(p.grassTop);
