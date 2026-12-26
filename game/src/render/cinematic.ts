@@ -12,6 +12,7 @@ export class CameraRig {
   private trauma = 0;
   private intro = INTRO_SECONDS;
   private readonly applied = new THREE.Vector3();
+  private readonly tmp = new THREE.Vector3();
   private time = 0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
@@ -41,20 +42,21 @@ export class CameraRig {
     const t = now / 1000;
     // Fly-in: starts well above and back, and eases down to the view.
     const k = 1 - ease.outExpo(clamp(this.intro / INTRO_SECONDS, 0, 1));
-    const intro = new THREE.Vector3(0, 3.2, 4.5).multiplyScalar(k);
+    this.applied.set(0, 3.2 * k, 4.5 * k);
 
     // Handheld sway: very small and slow, never the same twice.
-    const sway = new THREE.Vector3(fbm(t * 0.27, 2) * 0.05, fbm(t * 0.31 + 4, 2) * 0.035, fbm(t * 0.23 + 9, 2) * 0.05);
+    this.applied.add(
+      this.tmp.set(fbm(t * 0.27, 2) * 0.05, fbm(t * 0.31 + 4, 2) * 0.035, fbm(t * 0.23 + 9, 2) * 0.05),
+    );
 
     // Shake: strength grows with the square of trauma, so small hits stay small.
     const amp = 0.14 * this.trauma * this.trauma;
-    const shake = new THREE.Vector3(
-      (fbm(t * 23, 2)) * amp,
-      (fbm(t * 27 + 5, 2)) * amp * 0.6,
-      (fbm(t * 19 + 11, 2)) * amp,
-    );
+    if (amp > 0) {
+      this.applied.add(
+        this.tmp.set(fbm(t * 23, 2) * amp, fbm(t * 27 + 5, 2) * amp * 0.6, fbm(t * 19 + 11, 2) * amp),
+      );
+    }
 
-    this.applied.copy(intro).add(sway).add(shake);
     this.camera.position.add(this.applied);
   }
 }

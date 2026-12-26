@@ -5,7 +5,7 @@ import type { Crop, Frame, GroundKind, ScopeVar, Season } from "../farm/world";
 import { RIPEN_TICKS } from "../farm/world";
 import type { HatId } from "../farm/messages";
 import { approach, clamp, easeOutBack } from "../render/anim";
-import { PALETTES, makeMaterials, type FarmMaterials, type Palette } from "../render/materials";
+import { PALETTES, sharedMaterials, type FarmMaterials, type Palette } from "../render/materials";
 import { buildPlant, disposePlant, updatePlant, type PlantRig } from "../render/plants";
 import { buildNature, updateGrass, type Nature, type WindUniforms } from "../render/nature";
 import { buildBlenderDrone, buildDrone, spinRotors, updateLeds, type DroneRig } from "../render/drone";
@@ -123,6 +123,11 @@ interface World {
 }
 
 const TILE = 0.94;
+// Reused each frame, so the loop does not allocate vectors 60 times a second.
+const tmpProject = new THREE.Vector3();
+const tmpDesired = new THREE.Vector3();
+const TAG_OFFSET_BUBBLE = new THREE.Vector3(0, 0.9, 0);
+const TAG_OFFSET_TAG = new THREE.Vector3(0, 0.6, 0);
 const CRUISE = 1.05;
 
 // Board coordinates: tile (0,0) is at the back-left. The board is centred on the origin.
@@ -176,7 +181,7 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
         const s = latest.current;
         if (s.fast !== w.pixelFast) {
           w.pixelFast = s.fast;
-          w.renderer.setPixelRatio(s.fast ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+          w.renderer.setPixelRatio(s.fast ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
           resize();
         }
         syncBoard(w, s, now);
@@ -193,7 +198,7 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
         // Keep the speech bubble attached to the drone's screen position.
         const bubbleNode = bubbleEl.current;
         if (bubbleNode) {
-          const p = w.drone.root.position.clone().add(new THREE.Vector3(0, 0.9, 0)).project(w.camera);
+          const p = tmpProject.copy(w.drone.root.position).add(TAG_OFFSET_BUBBLE).project(w.camera);
           const sx = ((p.x + 1) / 2) * el.clientWidth;
           const sy = ((1 - p.y) / 2) * el.clientHeight;
           bubbleNode.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -100%)`;
@@ -201,7 +206,7 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
         // The variable tag sits to the right of the drone, at the height of its head.
         const tagNode = tagEl.current;
         if (tagNode) {
-          const p = w.drone.root.position.clone().add(new THREE.Vector3(0, 0.6, 0)).project(w.camera);
+          const p = tmpProject.copy(w.drone.root.position).add(TAG_OFFSET_TAG).project(w.camera);
           const sx = ((p.x + 1) / 2) * el.clientWidth;
           const sy = ((1 - p.y) / 2) * el.clientHeight;
           tagNode.style.transform = `translate(${sx + 22}px, ${sy}px) translateY(-50%)`;
@@ -280,7 +285,7 @@ function VarTag({ vars, tagRef }: { vars: ScopeVar[]; tagRef: RefObject<HTMLDivE
 
 function createWorld(models: FarmModels | null): World {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -366,7 +371,9 @@ function createWorld(models: FarmModels | null): World {
     wildlife.owned.forEach((o) => o.dispose());
     env.dispose();
     shadowBlob.geometry.dispose();
-    (shadowBlob.material as THREE.Material).dispose();
+    const blobMat = shadowBlob.material as THREE.MeshBasicMaterial;
+    blobMat.map?.dispose();
+    blobMat.dispose();
     renderer.dispose();
     renderer.domElement.remove();
   };
@@ -391,7 +398,6 @@ function disposeBoard(w: World) {
     c.ring.geometry.dispose();
     c.ringMat.dispose();
   });
-  board.mats.dispose();
   w.board = null;
 }
 
@@ -406,7 +412,7 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
   const tileX = (x: number) => worldX(x, width);
   const tileZ = (y: number) => worldZ(y, height);
   const terrain = makeTerrain(width, height);
-  const mats = makeMaterials(season);
+  const mats = sharedMaterials(season);
   const group = new THREE.Group();
   const owned: { dispose(): void }[] = [];
 
@@ -645,8 +651,8 @@ function updateDrone(w: World, s: Live, now: number, dt: number) {
   w.markers.update(dt, now / 1000);
 
   // Camera: lean a little toward the drone, and narrow the view for a moment on a harvest.
-  const desired = new THREE.Vector3(pose.x * 0.25, 0, pose.z * 0.25);
-  w.controls.target.lerp(desired, 1 - Math.exp(-dt * 2));
+  tmpDesired.set(pose.x * 0.25, 0, pose.z * 0.25);
+  w.controls.target.lerp(tmpDesired, 1 - Math.exp(-dt * 2));
   const harvesting = frame.action.startsWith("harvest") && s.frameIndex > 0;
   w.harvestPulse = approach(w.harvestPulse, harvesting ? 1 : 0, 5, dt);
   w.fov = approach(w.fov, 34 - 2.5 * w.harvestPulse, 6, dt);

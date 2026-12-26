@@ -133,3 +133,20 @@ export function makeMaterials(season: Season): FarmMaterials {
     },
   };
 }
+
+const SEASON_MATERIALS = new Map<Season, FarmMaterials>();
+
+/**
+ * The materials for a season, built once and reused. Building them paints about
+ * fifteen canvas textures, which is slow enough to stutter when a lesson starts,
+ * so they are kept for the session (there are only four seasons).
+ */
+export function sharedMaterials(season: Season): FarmMaterials {
+  let m = SEASON_MATERIALS.get(season);
+  if (!m) {
+    m = makeMaterials(season);
+    SEASON_MATERIALS.set(season, m);
+  }
+  return m;
+}
+

@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { ease, Spring, clamp, fbm, keyframes, rng, valueNoise, hash, smootherstep, lerpAngle } from "../src/render/anim";
 import { leafGeometry, leafPoints, mergeInto, parametricGeometry } from "../src/render/geometry";
-import { makeMaterials, PALETTES } from "../src/render/materials";
+import { makeMaterials, sharedMaterials, PALETTES } from "../src/render/materials";
 import { makeTerrain } from "../src/render/ground";
 import { buildPlant, updatePlant, disposePlant } from "../src/render/plants";
 import { buildDrone, buildBlenderDrone, spinRotors, updateLeds } from "../src/render/drone";
@@ -30,6 +30,7 @@ function frame(partial: Partial<Frame> & { x: number; y: number; action: string 
 }
 
 export function renderChecks(check: Check) {
+  check("season materials are built once and reused", sharedMaterials("summer") === sharedMaterials("summer") && sharedMaterials("winter") !== sharedMaterials("summer"));
   console.log("Motion maths");
   {
     check("easeOutBack starts at 0 and ends at 1", Math.abs(ease.outBack(0)) < 1e-9 && Math.abs(ease.outBack(1) - 1) < 1e-9);

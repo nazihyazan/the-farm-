@@ -138,19 +138,19 @@ export function App() {
   }, [codes]);
 
   const frames: Frame[] = result?.frames ?? [];
+  // Playback steps forward on a timer. Stopping at the end is its own effect, so
+  // the state update never runs inside another state updater.
   useEffect(() => {
     if (!playing) return;
-    const id = setInterval(() => {
-      setFrameIndex((i) => {
-        if (i >= frames.length - 1) {
-          setPlaying(false);
-          return i;
-        }
-        return i + 1;
-      });
-    }, 320 / speed);
+    const last = Math.max(0, frames.length - 1);
+    const id = setInterval(() => setFrameIndex((i) => Math.min(i + 1, last)), 320 / speed);
     return () => clearInterval(id);
   }, [playing, speed, frames.length]);
+
+  // Reaching the last frame ends playback.
+  useEffect(() => {
+    if (playing && frameIndex >= frames.length - 1) setPlaying(false);
+  }, [playing, frameIndex, frames.length]);
 
   const frame = frames[frameIndex];
 

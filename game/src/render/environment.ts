@@ -94,7 +94,8 @@ export function buildEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   const sun = new THREE.DirectionalLight(p.sun, p.sunPower * 0.9);
   sun.position.copy(SUN_DIR).multiplyScalar(12);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  // 1024 keeps the shadows sharp enough at a fraction of the GPU cost of 2048.
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 3;
