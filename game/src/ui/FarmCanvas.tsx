@@ -35,7 +35,25 @@ interface Board {
   soilMats: THREE.Material[];
   grassMats: THREE.Material[];
   hedgeMats: THREE.Material[];
+  /** Extra materials owned by the board (trees, grass) that must be disposed with it. */
+  extraMats: THREE.Material[];
+  grass: GrassField | null;
   group: THREE.Group;
+}
+
+/** One blade of grass. Blades sway in the wind and hide under soil and hedges. */
+interface Blade {
+  tile: number;
+  x: number;
+  z: number;
+  yaw: number;
+  height: number;
+  phase: number;
+}
+
+interface GrassField {
+  mesh: THREE.InstancedMesh;
+  blades: Blade[];
 }
 
 // Colours for each season. Only the look changes; the rules are the same.
@@ -86,7 +104,7 @@ interface World {
   board: Board | null;
   boardKey: string;
   drone: THREE.Group;
-  rotors: THREE.Mesh[];
+  rotors: THREE.Object3D[];
   rotorAngle: number;
   shadow: THREE.Mesh;
   hatGroup: THREE.Group;
@@ -215,29 +233,88 @@ function createWorld(el: HTMLDivElement): World {
   controls.target.set(0, 0, 0);
 
   const drone = new THREE.Group();
-  const rotors: THREE.Mesh[] = [];
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf0c15a, roughness: 0.45, metalness: 0.25 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b3440, roughness: 0.6 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.2, 0.52), bodyMat);
-  body.castShadow = true;
-  drone.add(body);
-  const eye = new THREE.Mesh(
-    new THREE.SphereGeometry(0.07, 16, 12),
-    new THREE.MeshStandardMaterial({ color: 0x7ddcff, emissive: 0x2a7fa8, emissiveIntensity: 0.8 }),
+  const rotors: THREE.Object3D[] = [];
+  // Quadcopter: carbon-fibre X frame, white shell, motors with props, a gimbal camera and skids.
+  const carbon = new THREE.MeshStandardMaterial({ color: 0x1d2228, roughness: 0.35, metalness: 0.2 });
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0xeef1f4, roughness: 0.4, metalness: 0.05 });
+  const alu = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.3, metalness: 0.8 });
+  const propMat = new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.5 });
+  const discMat = new THREE.MeshBasicMaterial({ color: 0xdfe8f2, transparent: true, opacity: 0.16, depthWrite: false });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x0b1a2a, roughness: 0.05, metalness: 0.6 });
+
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.035, 0.3), carbon);
+  plate.castShadow = true;
+  drone.add(plate);
+  const battery = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.15), carbon);
+  battery.position.y = 0.05;
+  drone.add(battery);
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), shellMat);
+  shell.scale.set(1, 0.42, 1);
+  shell.position.y = 0.075;
+  shell.castShadow = true;
+  drone.add(shell);
+  // Gimbal camera hanging under the nose, with a glowing status ring.
+  const gimbal = new THREE.Mesh(new THREE.SphereGeometry(0.075, 18, 12), carbon);
+  gimbal.position.set(0, -0.1, 0.2);
+  drone.add(gimbal);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 18), glass);
+  lens.rotation.x = Math.PI / 2;
+  lens.position.set(0, -0.1, 0.275);
+  drone.add(lens);
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.042, 0.008, 8, 22),
+    new THREE.MeshStandardMaterial({ color: 0x7ddcff, emissive: 0x2a7fa8, emissiveIntensity: 0.9 }),
   );
-  eye.position.set(0, -0.01, 0.27);
-  drone.add(eye);
+  ring.position.set(0, -0.1, 0.262);
+  drone.add(ring);
+  // Carbon arms in an X, each ending in a motor.
+  const motorPos: [number, number][] = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   for (const angle of [Math.PI / 4, -Math.PI / 4]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 1.05), darkMat);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 1.0), carbon);
     arm.rotation.y = angle;
+    arm.castShadow = true;
     drone.add(arm);
   }
-  const rotorMat = new THREE.MeshStandardMaterial({ color: 0xe1f0ff, transparent: true, opacity: 0.5 });
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 20), rotorMat);
-    rotor.position.set(sx * 0.4, 0.09, sz * 0.4);
-    drone.add(rotor);
-    rotors.push(rotor);
+  const navColours = [0x2bff6a, 0xff3b3b, 0xffffff, 0xffffff]; // front-left green, front-right red, rear white
+  const navOrder: [number, number][] = [[-1, 1], [1, 1], [-1, -1], [1, -1]];
+  motorPos.forEach(([sx, sz]) => {
+    const px = sx * 0.354;
+    const pz = sz * 0.354;
+    const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.07, 18), alu);
+    motor.position.set(px, 0.05, pz);
+    motor.castShadow = true;
+    drone.add(motor);
+    const prop = new THREE.Group();
+    prop.position.set(px, 0.11, pz);
+    for (const a of [0, Math.PI / 2]) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.008, 0.045), propMat);
+      blade.rotation.y = a;
+      prop.add(blade);
+    }
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.23, 28), discMat);
+    disc.rotation.x = -Math.PI / 2;
+    prop.add(disc);
+    drone.add(prop);
+    rotors.push(prop);
+    const idx = navOrder.findIndex(([ax, az]) => ax === sx && az === sz);
+    const led = new THREE.Mesh(
+      new THREE.SphereGeometry(0.022, 10, 8),
+      new THREE.MeshStandardMaterial({ color: navColours[idx], emissive: navColours[idx], emissiveIntensity: 1.2 }),
+    );
+    led.position.set(px, 0.09, pz);
+    drone.add(led);
+  });
+  // Landing skids.
+  for (const sz of [-0.2, 0.2]) {
+    const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 8), carbon);
+    skid.rotation.z = Math.PI / 2;
+    skid.position.set(0, -0.14, sz);
+    drone.add(skid);
+    for (const sx of [-0.2, 0.2]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.1, 6), carbon);
+      leg.position.set(sx, -0.09, sz);
+      drone.add(leg);
+    }
   }
   const hatGroup = new THREE.Group();
   hatGroup.position.set(0, 0.16, 0);
@@ -358,7 +435,7 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
     w.board.group.traverse((o) => {
       if (o instanceof THREE.Mesh) o.geometry.dispose();
     });
-    [...w.board.soilMats, ...w.board.grassMats, ...w.board.hedgeMats].forEach((m) => {
+    [...w.board.soilMats, ...w.board.grassMats, ...w.board.hedgeMats, ...w.board.extraMats].forEach((m) => {
       (m as THREE.Material).dispose();
     });
     w.board.crops.forEach((c) => c && disposeCrop(c));
@@ -368,7 +445,6 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
   const soilMats = tileMaterials(p.soilTop, p.soilSide);
   const grassMats = tileMaterials(p.grassTop, p.grassSide);
   const hedgeMats = tileMaterials(p.hedgeTop, p.hedgeSide);
-  const hedgeGeo = new THREE.BoxGeometry(0.9, 0.8, 0.9);
   const tiles: THREE.Mesh[] = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -381,25 +457,181 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
       tiles.push(tile);
     }
   }
-  // Hedges are tall blocks standing on their tile. They never change during a run.
+  // Hedges are leafy bushes on their tile. They never change during a run.
+  const leafMats = leafPalette(p);
+  const extraMats: THREE.Material[] = [...leafMats.mats, leafMats.trunk];
+  const rand = rng(7 + width * 31 + height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       if (ground[y * width + x] !== "Hedge") continue;
-      const hedge = new THREE.Mesh(hedgeGeo, hedgeMats);
-      hedge.position.set(worldX(x, width), 0.4, worldZ(y, height));
-      hedge.castShadow = true;
-      hedge.receiveShadow = true;
-      group.add(hedge);
+      group.add(makeBush(worldX(x, width), worldZ(y, height), leafMats, rand));
     }
   }
+  addTrees(group, width, height, leafMats, rand);
+  const grass = buildGrass(group, width, height, p, rand);
+  extraMats.push(grass.mesh.material as THREE.Material);
   w.scene.add(group);
-  w.board = { w: width, h: height, tiles, crops: new Array(width * height).fill(null), soilMats, grassMats, hedgeMats, group };
+  w.board = {
+    w: width,
+    h: height,
+    tiles,
+    crops: new Array(width * height).fill(null),
+    soilMats,
+    grassMats,
+    hedgeMats,
+    extraMats,
+    grass,
+    group,
+  };
 
   // Frame the whole board in view.
   const dist = Math.max(width, height) * 1.05 + 3.2;
   w.camera.position.set(0, dist * 0.82, dist * 0.7);
   w.controls.target.set(0, 0, 0);
   w.controls.update();
+}
+
+// ---------------------------------------------------------------------------
+// Nature: leafy bushes, trees and swaying grass
+// ---------------------------------------------------------------------------
+
+/** Small seeded random numbers, so every render of a map looks the same. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface LeafPalette {
+  mats: THREE.MeshStandardMaterial[];
+  trunk: THREE.MeshStandardMaterial;
+  leafGeo: THREE.BufferGeometry;
+}
+
+function leafPalette(p: Palette): LeafPalette {
+  const base = new THREE.Color(p.hedgeTop);
+  const dark = new THREE.Color(p.hedgeSide);
+  const mats = [0, 0.5, 1].map(
+    (t) => new THREE.MeshStandardMaterial({ color: base.clone().lerp(dark, t * 0.35), roughness: 0.75, flatShading: true }),
+  );
+  return {
+    mats,
+    trunk: new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 }),
+    leafGeo: new THREE.IcosahedronGeometry(0.2, 1),
+  };
+}
+
+/** A hedge: a dark base block topped with a cluster of leaves. */
+function makeBush(x: number, z: number, leaves: LeafPalette, rand: () => number): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.3, 0.86), leaves.trunk);
+  base.position.y = 0.12;
+  base.castShadow = true;
+  g.add(base);
+  for (let i = 0; i < 16; i++) {
+    const leaf = new THREE.Mesh(leaves.leafGeo, leaves.mats[Math.floor(rand() * leaves.mats.length)]);
+    const a = rand() * Math.PI * 2;
+    const r = Math.sqrt(rand()) * 0.36;
+    leaf.position.set(Math.cos(a) * r, 0.38 + rand() * 0.36, Math.sin(a) * r);
+    leaf.scale.setScalar(0.7 + rand() * 0.6);
+    leaf.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    leaf.castShadow = true;
+    g.add(leaf);
+  }
+  return g;
+}
+
+/** Trees stand around the edge of the map, outside the tiles. */
+function addTrees(group: THREE.Group, width: number, height: number, leaves: LeafPalette, rand: () => number) {
+  const trunkGeo = new THREE.CylinderGeometry(0.06, 0.09, 0.8, 8);
+  trunkGeo.translate(0, 0.4, 0);
+  const radius = Math.max(width, height) * 0.5 + 1.5;
+  const count = Math.max(8, Math.round((width + height) * 1.2));
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + rand() * 0.35;
+    const r = radius + rand() * 0.9;
+    const tree = new THREE.Group();
+    tree.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+    tree.scale.setScalar(0.85 + rand() * 0.5);
+    tree.rotation.y = rand() * Math.PI;
+    const trunk = new THREE.Mesh(trunkGeo, leaves.trunk);
+    trunk.castShadow = true;
+    tree.add(trunk);
+    for (let j = 0; j < 22; j++) {
+      const leaf = new THREE.Mesh(leaves.leafGeo, leaves.mats[Math.floor(rand() * leaves.mats.length)]);
+      const a = rand() * Math.PI * 2;
+      const lr = Math.sqrt(rand()) * 0.55;
+      leaf.position.set(Math.cos(a) * lr, 1.05 + rand() * 0.6 - lr * 0.4, Math.sin(a) * lr);
+      leaf.scale.set(0.8 + rand() * 0.5, 0.7 + rand() * 0.4, 0.8 + rand() * 0.5);
+      leaf.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+      leaf.castShadow = true;
+      tree.add(leaf);
+    }
+    group.add(tree);
+  }
+}
+
+/** Thin blades of grass on every tile, drawn as one instanced mesh. */
+function buildGrass(group: THREE.Group, width: number, height: number, p: Palette, rand: () => number): GrassField {
+  const perTile = 40;
+  const blades: Blade[] = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const tile = y * width + x;
+      for (let k = 0; k < perTile; k++) {
+        blades.push({
+          tile,
+          x: worldX(x, width) + (rand() - 0.5) * 0.86,
+          z: worldZ(y, height) + (rand() - 0.5) * 0.86,
+          yaw: rand() * Math.PI * 2,
+          height: 0.55 + rand() * 0.9,
+          phase: rand() * Math.PI * 2,
+        });
+      }
+    }
+  }
+  const geo = new THREE.ConeGeometry(0.02, 0.22, 3);
+  geo.translate(0, 0.11, 0);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
+  const mesh = new THREE.InstancedMesh(geo, mat, blades.length);
+  const light = new THREE.Color(p.grassTop);
+  const dark = new THREE.Color(p.grassSide);
+  const tint = new THREE.Color();
+  blades.forEach((_, i) => {
+    tint.copy(dark).lerp(light, rand());
+    mesh.setColorAt(i, tint);
+  });
+  mesh.receiveShadow = true;
+  group.add(mesh);
+  return { mesh, blades };
+}
+
+const grassMatrix = new THREE.Matrix4();
+const grassQuat = new THREE.Quaternion();
+const grassEuler = new THREE.Euler();
+const grassPos = new THREE.Vector3();
+const grassScale = new THREE.Vector3();
+
+/** Sway the blades with a slow wind wave. Hidden blades get zero scale. */
+function updateGrass(field: GrassField, ground: GroundKind[], now: number) {
+  const t = now / 1000;
+  field.blades.forEach((b, i) => {
+    const grows = ground[b.tile] === "Grassland";
+    const wind = Math.sin(t * 1.6 + b.phase + b.x * 1.3 + b.z * 0.9) * 0.22 + Math.sin(t * 0.7 + b.x * 2.1) * 0.08;
+    grassEuler.set(wind * 0.8, b.yaw, wind);
+    grassQuat.setFromEuler(grassEuler);
+    grassPos.set(b.x, 0, b.z);
+    const h = grows ? b.height : 0;
+    grassScale.set(1, h, 1);
+    grassMatrix.compose(grassPos, grassQuat, grassScale);
+    field.mesh.setMatrixAt(i, grassMatrix);
+  });
+  field.mesh.instanceMatrix.needsUpdate = true;
 }
 
 function makeCrop(kind: Kind, x: number, z: number): CropView {
@@ -541,6 +773,9 @@ function syncBoard(
   if (!frame) return;
   const prev = frames[Math.max(0, frameIndex - 1)] ?? frame;
   const t = clamp((now - w.changedAt) / Math.max(1, frameMs), 0, 1);
+
+  // Grass sways every frame; blades on soil or hedges stay hidden.
+  if (board.grass) updateGrass(board.grass, frame.ground, now);
 
   // Ground: swap tile materials when a tile changes between grass and soil.
   for (let i = 0; i < board.tiles.length; i++) {
