@@ -867,6 +867,35 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "two-gardens",
+    chapter: "Level 7 · Challenges",
+    title: "Two Gardens",
+    concept: "Helper functions for each row, a snake over a 4 by 5 plot, and a river crossed twice",
+    brief:
+      "Two plots with a river between them. Fly East over the river to the far plot. Plant its 20 tiles in a snake: rows 0 to 2 are tomatoes, rows 3 and 4 are carrots. Write four helpers, tomato_east, tomato_west, carrot_east and carrot_west, one for each row walk, then call them in order. Fly back over the river to the start tile.",
+    starter: `fn tomato_east() {\n    // plant a tomato, move East, and repeat: four tomatoes in a row\n}\n\nfn tomato_west() {\n    // four tomatoes, moving West\n}\n\nfn carrot_east() {\n    // four carrots, moving East\n}\n\nfn carrot_west() {\n    // four carrots, moving West\n}\n\nfn main() {\n    // cross the river, then call the four helpers in a snake over the far plot\n    // come back across the river to the start\n}\n`,
+    hint: "Each helper plants four crops and moves between them, ending on the far side of its row. The snake: tomato_east, step South, tomato_west, step South, and so on. After the last row, go back North and West over the river.",
+    solution: `fn tomato_east() {\n    plant(Entity::Tomato);\n    move_dir(Direction::East);\n    plant(Entity::Tomato);\n    move_dir(Direction::East);\n    plant(Entity::Tomato);\n    move_dir(Direction::East);\n    plant(Entity::Tomato);\n}\n\nfn tomato_west() {\n    plant(Entity::Tomato);\n    move_dir(Direction::West);\n    plant(Entity::Tomato);\n    move_dir(Direction::West);\n    plant(Entity::Tomato);\n    move_dir(Direction::West);\n    plant(Entity::Tomato);\n}\n\nfn carrot_east() {\n    plant(Entity::Carrot);\n    move_dir(Direction::East);\n    plant(Entity::Carrot);\n    move_dir(Direction::East);\n    plant(Entity::Carrot);\n    move_dir(Direction::East);\n    plant(Entity::Carrot);\n}\n\nfn carrot_west() {\n    plant(Entity::Carrot);\n    move_dir(Direction::West);\n    plant(Entity::Carrot);\n    move_dir(Direction::West);\n    plant(Entity::Carrot);\n    move_dir(Direction::West);\n    plant(Entity::Carrot);\n}\n\nfn main() {\n    for _ in 0..5 {\n        move_dir(Direction::East);\n    }\n    move_dir(Direction::North);\n    move_dir(Direction::North);\n    tomato_east();\n    move_dir(Direction::South);\n    tomato_west();\n    move_dir(Direction::South);\n    tomato_east();\n    move_dir(Direction::South);\n    carrot_west();\n    move_dir(Direction::South);\n    carrot_east();\n    move_dir(Direction::North);\n    move_dir(Direction::North);\n    for _ in 0..8 {\n        move_dir(Direction::West);\n    }\n}\n`,
+    scenario: {
+      width: 12,
+      height: 5,
+      start: [3, 2],
+      ground: [
+        ["Soil", "Soil", "Soil", "Soil", "Water", "Water", "Water", "Water", "Soil", "Soil", "Soil", "Soil"],
+        ["Soil", "Soil", "Soil", "Soil", "Water", "Water", "Water", "Water", "Soil", "Soil", "Soil", "Soil"],
+        ["Soil", "Soil", "Soil", "Soil", "Water", "Water", "Water", "Water", "Soil", "Soil", "Soil", "Soil"],
+        ["Soil", "Soil", "Soil", "Soil", "Water", "Water", "Water", "Water", "Soil", "Soil", "Soil", "Soil"],
+        ["Soil", "Soil", "Soil", "Soil", "Water", "Water", "Water", "Water", "Soil", "Soil", "Soil", "Soil"],
+      ],
+    },
+    goals: [
+      { text: "All 20 tiles of the far plot are planted", check: (r) => ok(r) && [8, 9, 10, 11].every((x) => [0, 1, 2, 3, 4].every((y) => r.farm.cropAt(x, y) !== null)) },
+      { text: "Tomatoes on rows 0 to 2, carrots on rows 3 and 4", check: (r) => [8, 9, 10, 11].every((x) => [0, 1, 2].every((y) => r.farm.cropAt(x, y)?.kind === "Tomato") && [3, 4].every((y) => r.farm.cropAt(x, y)?.kind === "Carrot")) },
+      { text: "The drone is back on the start tile", check: (r) => ok(r) && r.farm.posX() === 3 && r.farm.posY() === 2 },
+      { text: "Uses helper functions for the row walks", check: (_r, s) => /fn\s+tomato_east\s*\(/.test(s) && /fn\s+carrot_west\s*\(/.test(s) },
+    ],
+  },
+  {
     id: "zigzag-checker",
     chapter: "Level 7 · Challenges",
     title: "Zigzag Checker",

@@ -56,7 +56,8 @@ export function snapshotScope(env: Env): ScopeVar[] {
   for (const scope of chain) {
     for (const [name, cell] of scope.own()) seen.set(name, { name, cell });
   }
-  return [...seen.values()].map((c) => describe(c.name, c.cell));
+  // A name that starts with _ is a throwaway (like the loop's `_`), so the tag does not show it.
+  return [...seen.values()].filter((c) => !c.name.startsWith("_")).map((c) => describe(c.name, c.cell));
 }
 
 function describe(name: string, c: Cell): ScopeVar {
