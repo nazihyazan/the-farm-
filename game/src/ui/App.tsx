@@ -5,7 +5,7 @@ import { LESSONS, FEATURE_UNLOCK_LESSON, type Lesson } from "../lessons/lessons"
 import { HATS, funnyFor, type HatId } from "../farm/messages";
 import { EMPTY_STATS, achievements, type PlayStats } from "../farm/achievements";
 import { wordsIn } from "../farm/glossary";
-import type { Frame, Season } from "../farm/world";
+import type { Frame, ScopeVar, Season } from "../farm/world";
 import { Editor } from "./Editor";
 import { FarmCanvas } from "./FarmCanvas";
 import { DEFAULT_FLIGHT, clampFlight, type FlightSettings } from "../render/choreo";
@@ -462,6 +462,8 @@ export function App() {
               <div className="row">
                 <button onClick={() => setPlaying((p) => !p)} disabled={frames.length < 2}>{playing ? "⏸ Pause" : "▶ Play"}</button>
                 <button onClick={() => { setPlaying(false); setFrameIndex(0); }}>⏮ Restart</button>
+                <button onClick={() => { setPlaying(false); setFrameIndex((i) => Math.max(0, i - 1)); }} disabled={frameIndex === 0}>◀ Back</button>
+                <button onClick={() => { setPlaying(false); setFrameIndex((i) => Math.min(frames.length - 1, i + 1)); }} disabled={frameIndex >= frames.length - 1}>Step ▶</button>
                 <button onClick={() => { setPlaying(false); setFrameIndex(Math.max(0, frames.length - 1)); }}>⏭ Skip</button>
                 <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="speed">
                   {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
@@ -476,6 +478,7 @@ export function App() {
                 onChange={(e) => { setPlaying(false); setFrameIndex(Number(e.target.value)); }}
               />
               <div className="action-line">{frame && frame.action !== "start" ? `line ${frame.line}: ${frame.action}` : "Ready"}</div>
+              <VarStrip vars={frame?.vars ?? []} />
             </div>
           )}
 
@@ -569,6 +572,27 @@ export function App() {
         </div>
       )}
     </div>
+  );
+}
+
+/** The names the code holds at this step: name, type, and value, one row each. */
+function VarStrip({ vars }: { vars: ScopeVar[] }) {
+  if (vars.length === 0) return <div className="var-strip-empty">No names yet. A `let` line adds one here.</div>;
+  return (
+    <table className="var-strip" aria-label="Variables at this step">
+      <thead>
+        <tr><th>name</th><th>type</th><th>value</th></tr>
+      </thead>
+      <tbody>
+        {vars.map((v) => (
+          <tr key={v.name} className={`var-${v.tone}`}>
+            <td>{v.mut ? "mut " : ""}{v.name}</td>
+            <td>{v.type}</td>
+            <td>{v.text}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
