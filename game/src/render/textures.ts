@@ -198,6 +198,33 @@ export function leafTexture(opts: LeafOptions, length = 1, width = 0.4, veins = 
   grad.addColorStop(1, "#f0f0f0");
   g.fillStyle = grad;
   g.fill();
+  // Natural variation, clipped to the leaf: soft light and dark blotches, a darker edge, and fine speckle.
+  g.save();
+  g.clip();
+  let seed = 1234567;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 26; i++) {
+    const bx2 = rand() * size;
+    const by2 = rand() * size;
+    const br = size * (0.04 + rand() * 0.1);
+    const light = rand() > 0.5;
+    const blot = g.createRadialGradient(bx2, by2, 0, bx2, by2, br);
+    blot.addColorStop(0, light ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.18)");
+    blot.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = blot;
+    g.fillRect(bx2 - br, by2 - br, br * 2, br * 2);
+  }
+  g.strokeStyle = "rgba(0,0,0,0.22)";
+  g.lineWidth = size * 0.06;
+  g.stroke();
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = rand() > 0.5 ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.08)";
+    g.fillRect(rand() * size, rand() * size, 2, 2);
+  }
+  g.restore();
   // Midrib and veins, darker so they read through the tint.
   g.strokeStyle = "rgba(60,60,60,0.35)";
   g.lineWidth = 4;
