@@ -462,14 +462,29 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
   const shortBoard = Math.min(width, height) < 3;
   let dist = (Math.max(width, height) * 1.05 + 3.2) * (shortBoard ? 1.75 : 1.3);
   w.frameZ = shortBoard ? -1.1 : 0;
-  // Wide boards also need the width to fit: the view is only as wide as the frame's aspect allows.
+  // Fit the board: pull the camera back until all four corners of the board, at floor and at flight height,
+  // sit inside the frame. This works for any board shape and any window size.
   const canvasEl = w.renderer.domElement;
-  const aspect = canvasEl.clientWidth && canvasEl.clientHeight ? canvasEl.clientWidth / canvasEl.clientHeight : 1;
-  const halfFov = Math.tan((34 * Math.PI) / 360);
-  const fitWidth = (width * 0.62 + 2.4) / (halfFov * Math.max(aspect, 0.5));
-  if (fitWidth > dist) dist = fitWidth;
-  w.camera.position.set(0, dist * 0.62, dist * 0.8);
-  w.controls.target.set(0, 0, 0);
+  if (canvasEl.clientWidth && canvasEl.clientHeight) w.camera.aspect = canvasEl.clientWidth / canvasEl.clientHeight;
+  w.camera.updateProjectionMatrix();
+  const xs = [worldX(0, width) - TILE / 2, worldX(width - 1, width) + TILE / 2];
+  const zs = [worldZ(0, height) - TILE / 2, worldZ(height - 1, height) + TILE / 2];
+  const corners = xs.flatMap((x) => zs.flatMap((z) => [new THREE.Vector3(x, 0.3, z), new THREE.Vector3(x, 2.2, z)]));
+  const probe = new THREE.Vector3();
+  for (let i = 0; i < 80; i++) {
+    w.camera.position.set(0, dist * 0.62, dist * 0.8);
+    w.camera.lookAt(0, 0, w.frameZ);
+    w.camera.updateMatrixWorld();
+    const fits = corners.every((c) => {
+      probe.copy(c).project(w.camera);
+      return Math.abs(probe.x) <= 0.9 && Math.abs(probe.y) <= 0.9;
+    });
+    if (fits) break;
+    dist *= 1.05;
+  }
+  // The orbit controls clamp the zoom, so allow the fitted distance (wide boards need more than the default).
+  w.controls.maxDistance = Math.max(w.controls.maxDistance, dist * 1.15);
+  w.controls.target.set(0, 0, w.frameZ);
   w.controls.update();
   w.rig.startIntro();
 }
