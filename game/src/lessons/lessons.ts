@@ -840,6 +840,33 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "river-crossing",
+    chapter: "Level 7 · Challenges",
+    title: "Fly the River",
+    concept: "A river can be flown over but not planted: a loop crosses it, then the far plot is planted in a snake",
+    brief:
+      "Two plots of soil with a river between them. The drone can fly over water, but nothing can be tilled or planted on it. Step North once, then fly East five times with a for loop to the far plot. Plant a carrot on all nine tiles of the far plot, sweeping it in a snake. Finish on its south-east corner.",
+    starter: `fn main() {\n    // 1. move North once\n    // 2. for loop: five moves East, over the river\n    // 3. plant, then sweep the far plot in a snake\n}\n`,
+    hint: "The river is the three middle columns. A for loop with five move_dir(Direction::East) calls crosses it. For the snake: plant, step, plant, step, and turn at each edge of the plot.",
+    solution: `fn main() {\n    move_dir(Direction::North);\n    for _ in 0..5 {\n        move_dir(Direction::East);\n    }\n    plant(Entity::Carrot);\n    move_dir(Direction::South);\n    plant(Entity::Carrot);\n    move_dir(Direction::South);\n    plant(Entity::Carrot);\n    move_dir(Direction::East);\n    plant(Entity::Carrot);\n    move_dir(Direction::North);\n    plant(Entity::Carrot);\n    move_dir(Direction::North);\n    plant(Entity::Carrot);\n    move_dir(Direction::East);\n    plant(Entity::Carrot);\n    move_dir(Direction::South);\n    plant(Entity::Carrot);\n    move_dir(Direction::South);\n    plant(Entity::Carrot);\n}\n`,
+    scenario: {
+      width: 10,
+      height: 3,
+      start: [2, 1],
+      ground: [
+        ["Soil", "Soil", "Soil", "Water", "Water", "Water", "Water", "Soil", "Soil", "Soil"],
+        ["Soil", "Soil", "Soil", "Water", "Water", "Water", "Water", "Soil", "Soil", "Soil"],
+        ["Soil", "Soil", "Soil", "Water", "Water", "Water", "Water", "Soil", "Soil", "Soil"],
+      ],
+    },
+    goals: [
+      { text: "A carrot on each of the nine far-plot tiles", check: (r) => ok(r) && [7, 8, 9].every((x) => [0, 1, 2].every((y) => r.farm.cropAt(x, y)?.kind === "Carrot")) },
+      { text: "The drone flew over the river", check: (r) => r.frames.some((f) => f.x >= 3 && f.x <= 6) },
+      { text: "The drone finished on the south-east corner", check: (r) => ok(r) && r.farm.posX() === 9 && r.farm.posY() === 2 },
+      { text: "Uses a for loop to cross", check: (_r, s) => /for\s+_\s+in\s+0\.\.5/.test(s) },
+    ],
+  },
+  {
     id: "zigzag-checker",
     chapter: "Level 7 · Challenges",
     title: "Zigzag Checker",

@@ -64,7 +64,7 @@ interface Board {
   group: THREE.Group;
   tiles: THREE.Mesh[];
   tileGeo: THREE.BoxGeometry;
-  tileSets: { grass: THREE.Material[]; soil: THREE.Material[] };
+  tileSets: { grass: THREE.Material[]; soil: THREE.Material[]; water: THREE.Material[] };
   mats: FarmMaterials;
   nature: Nature;
   terrain: Terrain;
@@ -423,9 +423,13 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
   // The tiles: grass on top, dirt on the sides, so they look like raised beds.
   const tileGeo = new THREE.BoxGeometry(TILE, 0.3, TILE);
   // BoxGeometry face order: +x, -x, +y (top), -y, +z, -z. Dirt shows on the sides, under grass and soil.
+  // Water is a river: a glossy blue top over the same dirt sides.
+  const waterTop = new THREE.MeshStandardMaterial({ color: 0x3d86b8, roughness: 0.12, metalness: 0.05 });
+  owned.push(waterTop);
   const tileSets = {
     grass: [mats.dirt, mats.dirt, mats.grassTop, mats.dirt, mats.dirt, mats.dirt],
     soil: [mats.dirt, mats.dirt, mats.soilTop, mats.dirt, mats.dirt, mats.dirt],
+    water: [mats.dirt, mats.dirt, waterTop, mats.dirt, mats.dirt, mats.dirt],
   };
   const tiles: THREE.Mesh[] = [];
   for (let y = 0; y < height; y++) {
@@ -434,7 +438,7 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
       tile.position.set(tileX(x), -0.15, tileZ(y));
       tile.receiveShadow = true;
       tile.castShadow = true;
-      tile.userData.soil = false;
+      tile.userData.kind = "Grassland";
       group.add(tile);
       tiles.push(tile);
     }
@@ -456,8 +460,14 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
   // Frame the whole board in view: a three-quarter view from about 38 degrees up.
   // Short boards need more room: the drone flies above the far edge, so pull back further.
   const shortBoard = Math.min(width, height) < 3;
-  const dist = (Math.max(width, height) * 1.05 + 3.2) * (shortBoard ? 1.75 : 1.3);
+  let dist = (Math.max(width, height) * 1.05 + 3.2) * (shortBoard ? 1.75 : 1.3);
   w.frameZ = shortBoard ? -1.1 : 0;
+  // Wide boards also need the width to fit: the view is only as wide as the frame's aspect allows.
+  const canvasEl = w.renderer.domElement;
+  const aspect = canvasEl.clientWidth && canvasEl.clientHeight ? canvasEl.clientWidth / canvasEl.clientHeight : 1;
+  const halfFov = Math.tan((34 * Math.PI) / 360);
+  const fitWidth = (width * 0.62 + 2.4) / (halfFov * Math.max(aspect, 0.5));
+  if (fitWidth > dist) dist = fitWidth;
   w.camera.position.set(0, dist * 0.62, dist * 0.8);
   w.controls.target.set(0, 0, 0);
   w.controls.update();
@@ -507,10 +517,10 @@ function syncBoard(w: World, s: Live, now: number) {
   // Ground: swap tile materials when a tile changes between grass and soil.
   for (let i = 0; i < board.tiles.length; i++) {
     const tile = board.tiles[i];
-    const soil = frame.ground[i] === "Soil";
-    if (tile.userData.soil !== soil) {
-      tile.material = soil ? board.tileSets.soil : board.tileSets.grass;
-      tile.userData.soil = soil;
+    const kind = frame.ground[i];
+    if (tile.userData.kind !== kind) {
+      tile.material = kind === "Water" ? board.tileSets.water : kind === "Soil" ? board.tileSets.soil : board.tileSets.grass;
+      tile.userData.kind = kind;
     }
   }
 
@@ -652,7 +662,8 @@ function updateDrone(w: World, s: Live, now: number, dt: number) {
   // Camera: lean a little toward the drone, and narrow the view for a moment on a harvest.
   // Follow mode keeps the drone in the middle of the view; otherwise the view leans a little toward it.
   const follow = s.flight.follow;
-  tmpDesired.set(pose.x * (follow ? 1 : 0.25), follow ? pose.y * 0.5 : 0, pose.z * (follow ? 1 : 0.25) + (follow ? 0 : w.frameZ));
+  // The view leans only a little toward the drone, so a drone at the far edge does not push the board out of frame.
+  tmpDesired.set(pose.x * (follow ? 1 : 0.12), follow ? pose.y * 0.5 : 0, pose.z * (follow ? 1 : 0.12) + (follow ? 0 : w.frameZ));
   w.controls.target.lerp(tmpDesired, 1 - Math.exp(-dt * (follow ? 4 : 2)));
   const harvesting = frame.action.startsWith("harvest") && s.frameIndex > 0;
   w.harvestPulse = approach(w.harvestPulse, harvesting ? 1 : 0, 5, dt);

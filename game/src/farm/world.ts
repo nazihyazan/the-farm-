@@ -2,7 +2,8 @@
 // world and records a frame, so the dashboard can replay what the code did.
 
 export type Direction = "North" | "East" | "South" | "West";
-export type GroundKind = "Grassland" | "Soil" | "Hedge";
+/** Water is a river: the drone can fly over it, but nothing can be tilled or grown on it. */
+export type GroundKind = "Grassland" | "Soil" | "Hedge" | "Water";
 
 /** The look of a map. Changes colours only, never the rules. */
 export type Season = "spring" | "summer" | "autumn" | "winter";
@@ -83,7 +84,7 @@ export class FarmError extends Error {}
 const ENUM_VARIANTS: Record<string, string[]> = {
   Direction: ["North", "East", "South", "West"],
   Entity: ["None", "Grass", "Carrot", "Tomato", "Sunflower", "Pumpkin"],
-  GroundType: ["Grassland", "Soil", "Hedge"],
+  GroundType: ["Grassland", "Soil", "Hedge", "Water"],
 };
 
 export function enumVariants(enumName: string): string[] | undefined {
@@ -186,6 +187,7 @@ export class Farm {
   till(): void {
     const [x, y] = this.idx();
     if (this.crops[y][x]) throw new FarmError("cannot till a tile that has a crop on it");
+    if (this.ground[y][x] === "Water") throw new FarmError("water cannot be tilled: fly over it instead");
     this.ground[y][x] = "Soil";
     this.stats.tills++;
     this.spend("till", 1);
