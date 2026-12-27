@@ -385,7 +385,8 @@ function buildCarrot(rig: PlantRig, v: number, mats: FarmMaterials, r: () => num
         const ridge = 1 + 0.06 * Math.cos(theta * 11) + 0.02 * Math.cos(theta * 23);
         const radius = taper * (0.35 + 0.65 * shoulder) * ridge;
         const bend = 0.025 * t * t;
-        out.set(Math.cos(theta) * radius + bend, 0.06 - t * 0.42, Math.sin(theta) * radius);
+        // The shoulder stays just above the soil; the rest of the root sits below it.
+        out.set(Math.cos(theta) * radius + bend, 0.1 - t * 0.36, Math.sin(theta) * radius);
       },
       20,
       18,
@@ -396,13 +397,22 @@ function buildCarrot(rig: PlantRig, v: number, mats: FarmMaterials, r: () => num
   rig.colour = { mats: [rootMat], green: new THREE.Color(0xe9f0c4), ripe: new THREE.Color(0xff8c2b) };
   const root = shadowed(new THREE.Mesh(rootGeo, rootMat));
   // The root starts below the soil and is pulled up as it grows.
-  addPart(rig, rig.root, root, { from: 0, to: 0.6, ease: ease.outBack, fold: { pos: [0, -0.26, 0] } });
+  addPart(rig, rig.root, root, { from: 0, to: 0.6, ease: ease.outBack, fold: { pos: [0, -0.32, 0] } });
 
   const frondGeo = cached(`carrot-frond-${v}`, () => leafGeometry(0.34, 0.025, { tipPower: 1.2 }, 0.09));
+  // The fronds need their own green tint: the shared leafSoft material is plain white.
+  const frondMat = new THREE.MeshStandardMaterial({
+    color: 0x4f9a33,
+    map: mats.leafSoft.map,
+    alphaTest: 0.4,
+    side: THREE.DoubleSide,
+    roughness: 0.75,
+  });
+  rig.owned.push(frondMat);
   const count = 14 + v * 2;
   for (let i = 0; i < count; i++) {
     const a = (i / count) * TAU + r() * 0.3;
-    const frond = leafMesh(frondGeo, mats.leafSoft);
+    const frond = leafMesh(frondGeo, frondMat);
     frond.rotation.z = -0.7 - r() * 0.45;
     addPart(rig, rig.root, frond, {
       pos: [0, 0.05, 0],
