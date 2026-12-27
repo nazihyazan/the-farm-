@@ -327,14 +327,14 @@ function buildGrass(
 ): GrassBatch | null {
   const perTile = fast ? 12 : 34;
   const blades: GrassBatch["blades"] = [];
-  const bladeGeo = leafGeometry(1, 0.034, { tipPower: 1.05 });
+  const bladeGeo = leafGeometry(1, 0.02, { tipPower: 1.05 });
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const tile = y * width + x;
       for (let k = 0; k < perTile; k++) {
         const pos = new THREE.Vector3(tileX(x) + (r() - 0.5) * 0.86, 0, tileZ(y) + (r() - 0.5) * 0.86);
         const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler((r() - 0.5) * 0.35, r() * TAU, (r() - 0.5) * 0.35, "YXZ"));
-        blades.push({ tile, pos, quat, height: 0.55 + r() * 0.9 });
+        blades.push({ tile, pos, quat, height: 0.22 + r() * 0.2 });
       }
     }
   }

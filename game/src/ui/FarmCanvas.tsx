@@ -444,7 +444,7 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
   sc.updateProjectionMatrix();
 
   // Frame the whole board in view: a three-quarter view from about 38 degrees up.
-  const dist = (Math.max(width, height) * 1.05 + 3.2) * 1.12;
+  const dist = (Math.max(width, height) * 1.05 + 3.2) * 1.3;
   w.camera.position.set(0, dist * 0.62, dist * 0.8);
   w.controls.target.set(0, 0, 0);
   w.controls.update();
