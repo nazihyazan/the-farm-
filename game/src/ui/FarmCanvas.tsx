@@ -103,6 +103,8 @@ interface World {
   propWashAt: number;
   harvestPulse: number;
   fov: number;
+  /** Where the view looks, pushed toward the far edge on short boards so the drone stays in frame. */
+  frameZ: number;
   /** When the current frame started; the glide runs from here over frameMs. */
   changedAt: number;
   dispose: () => void;
@@ -347,6 +349,7 @@ function createWorld(): World {
     propWashAt: 0,
     harvestPulse: 0,
     fov: 34,
+    frameZ: 0,
     changedAt: performance.now(),
     dispose: () => {},
   };
@@ -451,7 +454,10 @@ function buildBoard(w: World, width: number, height: number, ground: GroundKind[
   sc.updateProjectionMatrix();
 
   // Frame the whole board in view: a three-quarter view from about 38 degrees up.
-  const dist = (Math.max(width, height) * 1.05 + 3.2) * 1.3;
+  // Short boards need more room: the drone flies above the far edge, so pull back further.
+  const shortBoard = Math.min(width, height) < 3;
+  const dist = (Math.max(width, height) * 1.05 + 3.2) * (shortBoard ? 1.75 : 1.3);
+  w.frameZ = shortBoard ? -1.1 : 0;
   w.camera.position.set(0, dist * 0.62, dist * 0.8);
   w.controls.target.set(0, 0, 0);
   w.controls.update();
@@ -646,7 +652,7 @@ function updateDrone(w: World, s: Live, now: number, dt: number) {
   // Camera: lean a little toward the drone, and narrow the view for a moment on a harvest.
   // Follow mode keeps the drone in the middle of the view; otherwise the view leans a little toward it.
   const follow = s.flight.follow;
-  tmpDesired.set(pose.x * (follow ? 1 : 0.25), follow ? pose.y * 0.5 : 0, pose.z * (follow ? 1 : 0.25));
+  tmpDesired.set(pose.x * (follow ? 1 : 0.25), follow ? pose.y * 0.5 : 0, pose.z * (follow ? 1 : 0.25) + (follow ? 0 : w.frameZ));
   w.controls.target.lerp(tmpDesired, 1 - Math.exp(-dt * (follow ? 4 : 2)));
   const harvesting = frame.action.startsWith("harvest") && s.frameIndex > 0;
   w.harvestPulse = approach(w.harvestPulse, harvesting ? 1 : 0, 5, dt);
