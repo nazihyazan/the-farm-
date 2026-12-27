@@ -114,7 +114,7 @@ const STEPS = [
     title: 'Research, then automate more',
     body: (
       <>
-        Spend your harvest on research. Unlock crops, watering, multi-drone fleets, hedge mazes and a dinosaur hat. Buy{' '}
+        Spend your harvest on research. Unlock crops, watering, multi-drone fleets, hedge mazes and crop rotation. Buy{' '}
         <strong>The Leaderboard</strong> to earn a Legacy star and Rewrite the farm as a New Game+.
       </>
     ),

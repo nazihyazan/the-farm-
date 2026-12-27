@@ -531,10 +531,6 @@
   color: #b7c9ff;
   background: rgba(150, 170, 255, 0.12);
 }
-.feed-kind.kind-hat {
-  color: #f0a6c8;
-  background: rgba(240, 150, 195, 0.12);
-}
 .feed-kind.kind-maze {
   color: #d9b3f0;
   background: rgba(200, 150, 240, 0.13);

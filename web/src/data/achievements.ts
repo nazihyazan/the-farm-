@@ -133,11 +133,11 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     measure: (c) => count(c.state.stats.mazes_solved ?? 0, 1),
   },
   {
-    id: 'long-tail',
+    id: 'crop-rotator',
     group: 'farm',
-    title: 'Long Tail',
-    description: 'Grow a dinosaur tail 8 segments long.',
-    measure: (c) => count(c.state.stats.longest_tail ?? 0, 8),
+    title: 'Crop Rotator',
+    description: 'Harvest 100 crops on rotated tiles.',
+    measure: (c) => count(c.state.stats.rotated_harvests ?? 0, 100),
   },
   {
     id: 'legendary-farmer',

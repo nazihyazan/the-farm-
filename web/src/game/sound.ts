@@ -14,7 +14,6 @@ export type SfxKind =
   | 'spawn'
   | 'unlock'
   | 'maze'
-  | 'hat'
   | 'bell'
   | 'error'
   | 'step';
@@ -149,9 +148,6 @@ class SoundEngine {
       case 'maze':
         this.tone(ctx, 261.63, 392, 0.18, 0.05, 'triangle', 0);
         this.tone(ctx, 392, 587.33, 0.22, 0.045, 'sine', 0.09);
-        break;
-      case 'hat':
-        this.tone(ctx, 330, 495, 0.1, 0.045, 'triangle');
         break;
       case 'bell':
         this.tone(ctx, 587.33, 587.33, 0.36, 0.055, 'sine', 0);

@@ -120,6 +120,8 @@ export interface TrainingTileSpec {
   water?: number;
   bare?: number;
   variant?: number;
+  /** Remembered previous harvest for Crop Rotation. */
+  last_crop?: PlantKind;
 }
 
 export interface TrainingSpec {
@@ -173,8 +175,7 @@ export function emptyStats(): Stats {
     max_fusion: 0,
     best_chain: 0,
     mazes_solved: 0,
-    longest_tail: 0,
-    bones_earned: 0,
+    rotated_harvests: 0,
     rewrites: 0,
   };
 }
@@ -226,6 +227,7 @@ export function trainingState(base: GameState, spec: TrainingSpec): GameState {
       plant: null,
       water,
       bare: extra.bare ?? spec.bare ?? 0,
+      last_crop: extra.last_crop ?? null,
     };
     if (extra.plant) tile.plant = makeTrainingPlant(extra.plant, extra, water);
     tiles.push(tile);

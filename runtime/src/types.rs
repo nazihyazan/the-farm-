@@ -20,14 +20,13 @@ pub enum Item {
     Power,
     Cactus,
     Gold,
-    Bone,
     WeirdSubstance,
     Water,
     Fertilizer,
 }
 
 impl Item {
-    pub fn all() -> [Item; 9] {
+    pub fn all() -> [Item; 8] {
         [
             Item::Hay,
             Item::Wood,
@@ -36,7 +35,6 @@ impl Item {
             Item::Power,
             Item::Cactus,
             Item::Gold,
-            Item::Bone,
             Item::WeirdSubstance,
         ]
     }
@@ -50,7 +48,6 @@ impl Item {
             Item::Power => "power",
             Item::Cactus => "cactus",
             Item::Gold => "gold",
-            Item::Bone => "bone",
             Item::WeirdSubstance => "weird_substance",
             Item::Water => "water",
             Item::Fertilizer => "fertilizer",
@@ -66,7 +63,6 @@ impl Item {
             Item::Power => "Power",
             Item::Cactus => "Cactus",
             Item::Gold => "Gold",
-            Item::Bone => "Bone",
             Item::WeirdSubstance => "Weird Substance",
             Item::Water => "Water",
             Item::Fertilizer => "Fertilizer",
@@ -82,7 +78,6 @@ impl Item {
             Item::Power => "Sunflower electricity. Pays for late-game automation.",
             Item::Cactus => "Sorted cacti chain-harvest for quadratic payouts.",
             Item::Gold => "Treasure pulled out of hedge mazes.",
-            Item::Bone => "Bones left behind by a very long dinosaur tail.",
             Item::WeirdSubstance => "A fertilized byproduct that grows mazes.",
             Item::Water => "Tool item used with use_item(Item::Water).",
             Item::Fertilizer => "Tool item used with use_item(Item::Fertilizer).",
@@ -107,7 +102,7 @@ pub enum Unlock {
     Cactus,
     Polyculture,
     Mazes,
-    Dinosaurs,
+    Rotation,
     Leaderboard,
 }
 
@@ -128,7 +123,7 @@ impl Unlock {
             Unlock::Cactus,
             Unlock::Polyculture,
             Unlock::Mazes,
-            Unlock::Dinosaurs,
+            Unlock::Rotation,
             Unlock::Leaderboard,
         ]
     }
@@ -163,15 +158,6 @@ pub enum Entity {
     DeadPumpkin,
     Hedge,
     Treasure,
-    Apple,
-    Dinosaur,
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[serde(rename_all = "snake_case")]
-pub enum Hat {
-    Straw,
-    Dinosaur,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -187,8 +173,6 @@ pub enum PlantKind {
     Cactus,
     Hedge,
     Treasure,
-    Apple,
-    Dinosaur,
 }
 
 impl PlantKind {
@@ -204,19 +188,13 @@ impl PlantKind {
             PlantKind::Cactus => Entity::Cactus,
             PlantKind::Hedge => Entity::Hedge,
             PlantKind::Treasure => Entity::Treasure,
-            PlantKind::Apple => Entity::Apple,
-            PlantKind::Dinosaur => Entity::Dinosaur,
         }
     }
 
     pub fn is_special(self) -> bool {
         matches!(
             self,
-            PlantKind::Hedge
-                | PlantKind::Treasure
-                | PlantKind::Apple
-                | PlantKind::Dinosaur
-                | PlantKind::DeadPumpkin
+            PlantKind::Hedge | PlantKind::Treasure | PlantKind::DeadPumpkin
         )
     }
 }
@@ -291,6 +269,9 @@ pub struct Tile {
     /// Seconds this grassland tile has been bare. Wild grass sprouts after 0.5s.
     #[serde(default)]
     pub bare: f32,
+    /// Kind of the last crop harvested from this tile, for Crop Rotation.
+    #[serde(default)]
+    pub last_crop: Option<PlantKind>,
 }
 
 impl Tile {
@@ -300,6 +281,7 @@ impl Tile {
             plant: None,
             water,
             bare: 0.0,
+            last_crop: None,
         }
     }
 }
@@ -331,9 +313,7 @@ pub struct Stats {
     #[serde(default)]
     pub mazes_solved: u64,
     #[serde(default)]
-    pub longest_tail: u64,
-    #[serde(default)]
-    pub bones_earned: u64,
+    pub rotated_harvests: u64,
     #[serde(default)]
     pub rewrites: u64,
 }

@@ -8,7 +8,6 @@ export const RESOURCE_ORDER: ItemId[] = [
   'power',
   'cactus',
   'gold',
-  'bone',
   'weird_substance',
 ];
 
@@ -20,7 +19,6 @@ export const ITEM_NAMES: Record<ItemId, string> = {
   power: 'Power',
   cactus: 'Cactus',
   gold: 'Gold',
-  bone: 'Bone',
   weird_substance: 'Weird Substance',
   water: 'Water',
   fertilizer: 'Fertilizer',
@@ -34,7 +32,6 @@ export const SHORT_ITEM_NAMES: Record<ItemId, string> = {
   power: 'Power',
   cactus: 'Cactus',
   gold: 'Gold',
-  bone: 'Bone',
   weird_substance: 'Weird',
   water: 'Water',
   fertilizer: 'Fertilizer',
@@ -51,8 +48,6 @@ export const PLANT_NAMES: Record<string, string> = {
   dead_pumpkin: 'Dead Pumpkin',
   hedge: 'Hedge',
   treasure: 'Treasure',
-  apple: 'Apple',
-  dinosaur: 'Dinosaur',
 };
 
 export function formatNumber(n: number | undefined | null): string {
@@ -108,20 +103,20 @@ export function earnedResearchLevels(state: GameState, techs: TechDef[]): number
 export function isMatureAt(plant: NonNullable<Tile['plant']> | undefined | null, growth?: number): boolean {
   if (!plant) return false;
   if (plant.kind === 'dead_pumpkin') return true;
-  if (['hedge', 'treasure', 'apple', 'dinosaur'].includes(plant.kind)) return false;
+  if (['hedge', 'treasure'].includes(plant.kind)) return false;
   if (growth != null) return growth + 1e-9 >= plant.needed;
   return plant.growth + 1e-9 >= plant.needed;
 }
 
 export function plantProgress(plant: NonNullable<Tile['plant']>, growth: number): number {
   if (plant.kind === 'dead_pumpkin') return 1;
-  if (['hedge', 'treasure', 'apple', 'dinosaur'].includes(plant.kind)) return 1;
+  if (['hedge', 'treasure'].includes(plant.kind)) return 1;
   if (plant.needed <= 0) return 0;
   return Math.max(0, Math.min(1, growth / plant.needed));
 }
 
 export function isSpecialKind(kind: string): boolean {
-  return ['dead_pumpkin', 'hedge', 'treasure', 'apple', 'dinosaur'].includes(kind);
+  return ['dead_pumpkin', 'hedge', 'treasure'].includes(kind);
 }
 
 /** Resource ids that are relevant to the player's current progress. */
@@ -136,7 +131,6 @@ export function visibleResources(state: GameState): ItemId[] {
     power: (unlocked.sunflowers ?? 0) > 0 || (unlocked.megafarm ?? 0) > 0 || (unlocked.expand ?? 0) >= 4,
     cactus: (unlocked.cactus ?? 0) > 0,
     gold: (unlocked.mazes ?? 0) > 0 || (unlocked.expand ?? 0) >= 4,
-    bone: (unlocked.dinosaurs ?? 0) > 0,
     weird_substance: (unlocked.mazes ?? 0) > 0 || (unlocked.fertilizer ?? 0) > 0,
     water: false,
     fertilizer: false,
@@ -161,10 +155,6 @@ export function plantSummary(plant: NonNullable<Tile['plant']>): string {
       return 'Maze wall';
     case 'treasure':
       return 'Harvest to claim the gold';
-    case 'apple':
-      return 'Dinosaur snack';
-    case 'dinosaur':
-      return 'Tail segment';
     default:
       return '';
   }

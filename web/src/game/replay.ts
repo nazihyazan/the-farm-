@@ -861,7 +861,7 @@ export function effectiveGrowth(
   patchT: number,
   simTime: number,
 ): number {
-  if (['dead_pumpkin', 'hedge', 'treasure', 'apple', 'dinosaur'].includes(plant.kind)) return 1;
+  if (['dead_pumpkin', 'hedge', 'treasure'].includes(plant.kind)) return 1;
   if (plant.rate > 0 && simTime > patchT) {
     return Math.min(plant.needed, plant.growth + plant.rate * (simTime - patchT));
   }

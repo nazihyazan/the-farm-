@@ -10,7 +10,7 @@ pub mod types;
 
 pub use sim::*;
 pub use types::{
-    Catalog, CostEntry, Direction, Entity, Event, GameState, Ground, Hat, Item, ItemDef, LevelDef,
+    Catalog, CostEntry, Direction, Entity, Event, GameState, Ground, Item, ItemDef, LevelDef,
     NewDrone, PlantKind, PlantState, Prereq, RunMeta, RunOutput, Stats, TechDef, Tile, TilePatch,
     Unlock, UnlockEvent,
 };

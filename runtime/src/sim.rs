@@ -40,26 +40,6 @@ fn ctx_set(c: DroneCtx) {
     CTX.with(|cell| *cell.borrow_mut() = c);
 }
 
-struct DinoState {
-    active: bool,
-    wearer: u32,
-    tail: VecDeque<(u32, u32)>,
-    tail_len: u32,
-    apple: Option<(u32, u32)>,
-}
-
-impl Default for DinoState {
-    fn default() -> Self {
-        Self {
-            active: false,
-            wearer: 0,
-            tail: VecDeque::new(),
-            tail_len: 0,
-            apple: None,
-        }
-    }
-}
-
 struct Drone {
     at: f64,
     x: u32,
@@ -80,7 +60,6 @@ struct Shared {
     drones: BTreeMap<u32, Drone>,
     /// Finish time of drones whose thread has exited.
     done: BTreeMap<u32, f64>,
-    dino: DinoState,
     budget_hit: bool,
     /// Per-API-call execution trace powering code/drone synchronisation.
     trace: Vec<TraceStep>,
@@ -280,8 +259,6 @@ fn entity_kind(e: Entity) -> PlantKind {
         Entity::Cactus => PlantKind::Cactus,
         Entity::Hedge => PlantKind::Hedge,
         Entity::Treasure => PlantKind::Treasure,
-        Entity::Apple => PlantKind::Apple,
-        Entity::Dinosaur => PlantKind::Dinosaur,
     }
 }
 
@@ -297,8 +274,6 @@ fn entity_name(e: Entity) -> &'static str {
         Entity::Cactus => "Cactus",
         Entity::Hedge => "Hedge",
         Entity::Treasure => "Treasure",
-        Entity::Apple => "Apple",
-        Entity::Dinosaur => "Dinosaur",
     }
 }
 
@@ -366,8 +341,7 @@ fn advance(sh: &mut Shared, dt: f64, out: &mut Out) {
         tile.water = (tile.water - 0.012 * actual as f32).max(0.0);
     }
     let in_maze = sh.state.has_maze();
-    let dino_active = sh.dino.active;
-    if !in_maze && !dino_active {
+    if !in_maze {
         let mut sprouted: Vec<usize> = Vec::new();
         for (i, tile) in sh.state.tiles.iter_mut().enumerate() {
             if tile.plant.is_none() && tile.ground == Ground::Grassland {
@@ -657,83 +631,6 @@ fn sunflower_max_bonus(state: &GameState, petals: u32) -> bool {
     mature >= 10 && petals == max_petals
 }
 
-fn find_apple_spot(
-    state: &mut GameState,
-    cx: u32,
-    cy: u32,
-    tail: &VecDeque<(u32, u32)>,
-) -> Option<(u32, u32)> {
-    let s = state.size as usize;
-    let mut candidates = Vec::new();
-    for (i, tile) in state.tiles.iter().enumerate() {
-        let x = (i % s) as u32;
-        let y = (i / s) as u32;
-        if tile.plant.is_some() {
-            continue;
-        }
-        if x == cx && y == cy {
-            continue;
-        }
-        if tail.contains(&(x, y)) {
-            continue;
-        }
-        if matches!(tile.ground, Ground::Grassland | Ground::Soil) {
-            candidates.push((x, y));
-        }
-    }
-    if candidates.is_empty() {
-        return None;
-    }
-    let k = (state.next_random() as usize) % candidates.len();
-    Some(candidates[k])
-}
-
-fn abort_dino(sh: &mut Shared) {
-    if sh.dino.active {
-        let tail: Vec<(u32, u32)> = sh.dino.tail.iter().copied().collect();
-        for (x, y) in tail {
-            let i = sh.state.idx(x, y);
-            if sh.state.tiles[i]
-                .plant
-                .as_ref()
-                .map(|p| p.kind == PlantKind::Dinosaur)
-                .unwrap_or(false)
-            {
-                clear_plant_raw(&mut sh.state, i);
-            }
-        }
-        if let Some((ax, ay)) = sh.dino.apple {
-            let i = sh.state.idx(ax, ay);
-            if sh.state.tiles[i]
-                .plant
-                .as_ref()
-                .map(|p| p.kind == PlantKind::Apple)
-                .unwrap_or(false)
-            {
-                clear_plant_raw(&mut sh.state, i);
-            }
-        }
-        let tail_len = sh.dino.tail_len as u64;
-        let bones = bone_yield(&sh.state, tail_len);
-        if bones > 0 {
-            sh.state.add_item(Item::Bone, bones);
-            sh.state.stats.bones_earned += bones;
-            sh.state.stats.longest_tail = sh.state.stats.longest_tail.max(tail_len);
-        }
-        sh.dino = DinoState::default();
-    }
-    for i in 0..sh.state.tiles.len() {
-        let stray = sh.state.tiles[i]
-            .plant
-            .as_ref()
-            .map(|p| matches!(p.kind, PlantKind::Apple | PlantKind::Dinosaur))
-            .unwrap_or(false);
-        if stray {
-            clear_plant_raw(&mut sh.state, i);
-        }
-    }
-}
-
 fn generate_maze(state: &mut GameState) -> bool {
     let n = state.size as usize;
     if n < 4 || n % 2 != 0 || n > 32 {
@@ -746,6 +643,7 @@ fn generate_maze(state: &mut GameState) -> bool {
             plant: Some(PlantState::special(PlantKind::Hedge)),
             water: 0.25,
             bare: 0.0,
+            last_crop: None,
         };
         n * n
     ];
@@ -809,7 +707,6 @@ fn generate_maze(state: &mut GameState) -> bool {
 }
 
 fn finalize_and_exit(sh: &mut Shared) -> ! {
-    abort_dino(sh);
     let n = sh.state.tiles.len();
     for i in 0..n {
         let view = view_tile(&sh.state, i);
@@ -920,7 +817,6 @@ pub fn run_program(user_main: fn()) {
                 },
             )]),
             done: BTreeMap::new(),
-            dino: DinoState::default(),
             budget_hit: false,
             trace: Vec::new(),
         }),
@@ -982,122 +878,16 @@ fn tile_is_hedge(sh: &Shared, x: u32, y: u32) -> bool {
         .unwrap_or(false)
 }
 
-fn can_enter_dino(sh: &Shared, nx: u32, ny: u32) -> bool {
-    let i = sh.state.idx(nx, ny);
-    let Some(p) = &sh.state.tiles[i].plant else {
-        return true;
-    };
-    match p.kind {
-        PlantKind::Hedge | PlantKind::Treasure => false,
-        PlantKind::Apple => true,
-        PlantKind::Dinosaur => sh.dino.tail.front().copied() == Some((nx, ny)),
-        _ => p.is_mature() || p.kind == PlantKind::DeadPumpkin,
-    }
-}
-
 #[track_caller]
 pub fn can_move(dir: Direction) -> bool {
     let ctx = ctx_get();
     let mut out = Out::new();
     let mut guard = begin(ctx.id, CostKind::Sensor, "can_move", &mut out);
     let sh = &mut *guard;
-    let result = if sh.dino.active && sh.dino.wearer == ctx.id {
-        match sh.state.step_checked(ctx.x, ctx.y, dir) {
-            Some((nx, ny)) => can_enter_dino(sh, nx, ny),
-            None => false,
-        }
-    } else {
-        let (nx, ny) = normal_target(sh, ctx.x, ctx.y, dir);
-        !tile_is_hedge(sh, nx, ny)
-    };
+    let (nx, ny) = normal_target(sh, ctx.x, ctx.y, dir);
+    let result = !tile_is_hedge(sh, nx, ny);
     commit(sh, ctx, out);
     result
-}
-
-fn dino_move(
-    sh: &mut Shared,
-    ctx: &mut DroneCtx,
-    dir: Direction,
-    out: &mut Out,
-) -> (bool, Option<String>) {
-    let Some((nx, ny)) = sh.state.step_checked(ctx.x, ctx.y, dir) else {
-        return (false, None);
-    };
-    if !can_enter_dino(sh, nx, ny) {
-        return (false, None);
-    }
-    let old = (ctx.x, ctx.y);
-    let target = (nx, ny);
-    let old_i = sh.state.idx(old.0, old.1);
-    let tgt_i = sh.state.idx(nx, ny);
-    let mut touched: Vec<usize> = vec![old_i, tgt_i];
-    let ate_old = sh.dino.apple == Some(old);
-    let ate_target = sh.dino.apple == Some(target);
-
-    // Moving onto the very tip of the tail is allowed: it vacates in time.
-    if sh.dino.tail.front().copied() == Some(target) {
-        sh.dino.tail.pop_front();
-        clear_plant_raw(&mut sh.state, tgt_i);
-    }
-    clear_plant_raw(&mut sh.state, tgt_i);
-    sh.dino.tail.push_back(old);
-    sh.state.tiles[old_i].plant = Some(PlantState::special(PlantKind::Dinosaur));
-    sh.state.tiles[old_i].bare = 0.0;
-
-    let eating = ate_old || ate_target;
-    if eating {
-        sh.dino.tail_len += 1;
-        sh.dino.apple = None;
-        let tl = sh.dino.tail_len as u64;
-        sh.state.stats.longest_tail = sh.state.stats.longest_tail.max(tl);
-    }
-    while sh.dino.tail.len() > sh.dino.tail_len as usize {
-        if let Some((tx, ty)) = sh.dino.tail.pop_front() {
-            let ti = sh.state.idx(tx, ty);
-            let is_tail = sh.state.tiles[ti]
-                .plant
-                .as_ref()
-                .map(|p| p.kind == PlantKind::Dinosaur)
-                .unwrap_or(false);
-            if is_tail {
-                clear_plant_raw(&mut sh.state, ti);
-            }
-            touched.push(ti);
-        }
-    }
-    ctx.x = nx;
-    ctx.y = ny;
-
-    let mut text = None;
-    if eating {
-        let mut placed = false;
-        let cost = apple_cost(&sh.state);
-        if cost > 0 && sh.state.amount(Item::Cactus) >= cost {
-            let spot = find_apple_spot(&mut sh.state, ctx.x, ctx.y, &sh.dino.tail);
-            if let Some((ax, ay)) = spot {
-                let slot = sh.state.resources.entry(Item::Cactus).or_insert(0);
-                *slot = slot.saturating_sub(cost);
-                out.add_res(Item::Cactus, -(cost as i64));
-                let ai = sh.state.idx(ax, ay);
-                sh.state.tiles[ai].plant = Some(PlantState::special(PlantKind::Apple));
-                sh.state.tiles[ai].bare = 0.0;
-                sh.dino.apple = Some((ax, ay));
-                touched.push(ai);
-                placed = true;
-            }
-        }
-        text = Some(format!(
-            "Apple eaten! Tail length {} — {}",
-            sh.dino.tail_len,
-            if placed { "fresh apple placed" } else { "no new apple" }
-        ));
-    }
-    touched.sort_unstable();
-    touched.dedup();
-    for i in touched {
-        mark(sh, out, i);
-    }
-    (true, text)
 }
 
 #[track_caller]
@@ -1106,17 +896,6 @@ pub fn move_dir(dir: Direction) -> bool {
     let mut out = Out::new();
     let mut guard = begin(ctx.id, CostKind::Action, "move_dir", &mut out);
     let sh = &mut *guard;
-    if sh.dino.active && sh.dino.wearer == ctx.id {
-        let (ok, text) = dino_move(sh, &mut ctx, dir, &mut out);
-        if ok {
-            sh.state.stats.moves += 1;
-            let mut ev = base_event(sh.state.time, "move", ctx);
-            ev.text = text;
-            attach(&mut out, ev);
-        }
-        commit(sh, ctx, out);
-        return ok;
-    }
     let (nx, ny) = normal_target(sh, ctx.x, ctx.y, dir);
     if tile_is_hedge(sh, nx, ny) {
         commit(sh, ctx, out);
@@ -1180,7 +959,7 @@ pub fn can_harvest() -> bool {
                 || (p.is_mature()
                     && !matches!(
                         p.kind,
-                        PlantKind::Hedge | PlantKind::Apple | PlantKind::Dinosaur | PlantKind::DeadPumpkin
+                        PlantKind::Hedge | PlantKind::DeadPumpkin
                     ))
         }
         None => false,
@@ -1205,7 +984,7 @@ fn measure_at(sh: &Shared, x: u32, y: u32) -> i64 {
             }
             PlantKind::DeadPumpkin => 0,
             PlantKind::Treasure => maze_gold(&sh.state) as i64,
-            PlantKind::Hedge | PlantKind::Apple | PlantKind::Dinosaur => 0,
+            PlantKind::Hedge => 0,
             _ => (p.progress() * 100.0).round() as i64,
         },
         None => 0,
@@ -1261,21 +1040,6 @@ pub fn locate_treasure() -> Option<(u32, u32)> {
     let mut guard = begin(ctx.id, CostKind::Sensor, "locate_treasure", &mut out);
     let sh = &mut *guard;
     let result = sh.state.treasure_pos();
-    commit(sh, ctx, out);
-    result
-}
-
-#[track_caller]
-pub fn locate_apple() -> Option<(u32, u32)> {
-    let ctx = ctx_get();
-    let mut out = Out::new();
-    let mut guard = begin(ctx.id, CostKind::Sensor, "locate_apple", &mut out);
-    let sh = &mut *guard;
-    let result = if sh.dino.active {
-        sh.dino.apple
-    } else {
-        None
-    };
     commit(sh, ctx, out);
     result
 }
@@ -1414,6 +1178,22 @@ fn harvest_simple(
         total *= 5;
         five_x = true;
     }
+    let rot_lvl = sh.state.level(Unlock::Rotation);
+    let rot_bonus = if rot_lvl > 0 {
+        match sh.state.tiles[idx].last_crop {
+            Some(prev) if prev != kind => {
+                (base as f64 * rotation_bonus(rot_lvl)).ceil() as u64
+            }
+            _ => 0,
+        }
+    } else {
+        0
+    };
+    total += rot_bonus;
+    if rot_bonus > 0 {
+        sh.state.stats.rotated_harvests += 1;
+    }
+    sh.state.tiles[idx].last_crop = Some(kind);
     clear_plant_raw(&mut sh.state, idx);
     sh.state.add_item(item, total);
     out.add_res(item, total as i64);
@@ -1430,6 +1210,9 @@ fn harvest_simple(
     let mut text = format!("Harvested {} → +{} {}", entity_name(kind.as_entity()), total, item.display_name());
     if extra > 0 {
         text.push_str(&format!(" (+{} companion)", extra));
+    }
+    if rot_bonus > 0 {
+        text.push_str(&format!(" (+{} crop rotation)", rot_bonus));
     }
     if five_x {
         text.push_str(" ×5 max petals!");
@@ -1484,19 +1267,36 @@ fn harvest_cactus(sh: &mut Shared, out: &mut Out, ctx: DroneCtx, start: (u32, u3
     if removed.is_empty() {
         return false;
     }
+    let rot_lvl = sh.state.level(Unlock::Rotation);
     let mut total = 0u64;
     let mut weird = 0u64;
-    for (_, _, cp) in &removed {
+    let mut rot_bonus_total = 0u64;
+    let mut rotated = 0u64;
+    for (cx, cy, cp) in &removed {
         let size = cp.variant as u64;
         let y = size * size * lvl;
         total += y;
+        let i = sh.state.idx(*cx, *cy);
+        if rot_lvl > 0 {
+            if let Some(prev) = sh.state.tiles[i].last_crop {
+                if prev != PlantKind::Cactus {
+                    rot_bonus_total += (y as f64 * rotation_bonus(rot_lvl)).ceil() as u64;
+                    rotated += 1;
+                }
+            }
+        }
         if cp.fertilized {
             weird += (y / 2).max(1);
         }
     }
+    total += rot_bonus_total;
+    if rotated > 0 {
+        sh.state.stats.rotated_harvests += rotated;
+    }
     let count = removed.len() as u64;
     for (cx, cy, _) in &removed {
         let i = sh.state.idx(*cx, *cy);
+        sh.state.tiles[i].last_crop = Some(PlantKind::Cactus);
         clear_plant_raw(&mut sh.state, i);
         mark(sh, out, i);
     }
@@ -1515,6 +1315,9 @@ fn harvest_cactus(sh: &mut Shared, out: &mut Out, ctx: DroneCtx, start: (u32, u3
     } else {
         format!("Harvested Cactus → +{} Cactus", total)
     };
+    if rot_bonus_total > 0 {
+        text.push_str(&format!(" (+{} crop rotation)", rot_bonus_total));
+    }
     if weird > 0 {
         text.push_str(&format!(" +{} Weird Substance", weird));
     }
@@ -1563,7 +1366,19 @@ pub fn harvest() -> bool {
                 .collect();
             let n = cluster.len() as u64;
             let lvl = sh.state.level(Unlock::Pumpkins).max(1) as u64;
-            let total = k as u64 * k as u64 * k.min(6) as u64 * lvl;
+            let base_total = k as u64 * k as u64 * k.min(6) as u64 * lvl;
+            let rot_lvl = sh.state.level(Unlock::Rotation);
+            let rot_bonus = if rot_lvl > 0 {
+                match sh.state.tiles[idx].last_crop {
+                    Some(prev) if prev != PlantKind::Pumpkin => {
+                        (base_total as f64 * rotation_bonus(rot_lvl)).ceil() as u64
+                    }
+                    _ => 0,
+                }
+            } else {
+                0
+            };
+            let total = base_total + rot_bonus;
             let mut any_fert = false;
             for &(cx, cy) in &cluster {
                 let ci = sh.state.idx(cx, cy);
@@ -1575,6 +1390,7 @@ pub fn harvest() -> bool {
             }
             for &(cx, cy) in &cluster {
                 let ci = sh.state.idx(cx, cy);
+                sh.state.tiles[ci].last_crop = Some(PlantKind::Pumpkin);
                 clear_plant_raw(&mut sh.state, ci);
                 mark(sh, &mut out, ci);
             }
@@ -1590,11 +1406,17 @@ pub fn harvest() -> bool {
             *hs = hs.saturating_add(total);
             sh.state.stats.total_harvests += 1;
             sh.state.stats.max_fusion = sh.state.stats.max_fusion.max(n);
+            if rot_bonus > 0 {
+                sh.state.stats.rotated_harvests += 1;
+            }
             let mut text = if n > 1 {
                 format!("Harvested a fused cluster of {} pumpkins → +{} Pumpkin", n, total)
             } else {
                 format!("Harvested Pumpkin → +{} Pumpkin", total)
             };
+            if rot_bonus > 0 {
+                text.push_str(&format!(" (+{} crop rotation)", rot_bonus));
+            }
             if weird > 0 {
                 text.push_str(&format!(" +{} Weird Substance", weird));
             }
@@ -1665,7 +1487,7 @@ pub fn swap(dir: Direction) -> bool {
         sh.state.tiles[i]
             .plant
             .as_ref()
-            .map(|p| matches!(p.kind, PlantKind::Hedge | PlantKind::Treasure | PlantKind::Apple | PlantKind::Dinosaur))
+            .map(|p| matches!(p.kind, PlantKind::Hedge | PlantKind::Treasure))
             .unwrap_or(false)
     };
     if immovable(a) || immovable(b) {
@@ -1781,7 +1603,7 @@ fn use_weird(amount: u32) -> bool {
     let mut guard = begin(ctx.id, CostKind::UseItem, "use_item", &mut out);
     let sh = &mut *guard;
     let lvl = sh.state.level(Unlock::Mazes);
-    if lvl == 0 || sh.dino.active || sh.state.size < 4 {
+    if lvl == 0 || sh.state.size < 4 {
         commit(sh, ctx, out);
         return false;
     }
@@ -1802,7 +1624,6 @@ fn use_weird(amount: u32) -> bool {
     if let Some(slot) = sh.state.resources.get_mut(&Item::WeirdSubstance) {
         *slot = slot.saturating_sub(dose);
     }
-    abort_dino(sh);
     let ok = generate_maze(&mut sh.state);
     if !ok {
         // Refund defensively if generation could not happen.
@@ -1828,113 +1649,6 @@ fn use_weird(amount: u32) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Hats and the dinosaur minigame
-// ---------------------------------------------------------------------------
-
-#[track_caller]
-pub fn change_hat(hat: Hat) -> bool {
-    let ctx = ctx_get();
-    let mut out = Out::new();
-    let mut guard = begin(ctx.id, CostKind::Action, "change_hat", &mut out);
-    let sh = &mut *guard;
-    match hat {
-        Hat::Dinosaur => {
-            if sh.state.level(Unlock::Dinosaurs) == 0 || sh.dino.active || sh.state.has_maze() {
-                commit(sh, ctx, out);
-                return false;
-            }
-            let idx = sh.state.idx(ctx.x, ctx.y);
-            clear_plant_raw(&mut sh.state, idx);
-            sh.dino = DinoState {
-                active: true,
-                wearer: ctx.id,
-                tail: VecDeque::new(),
-                tail_len: 0,
-                apple: None,
-            };
-            let cost = apple_cost(&sh.state);
-            let mut text = "Dinosaur hat on — not enough Cactus for an apple".to_string();
-            if cost > 0 && sh.state.amount(Item::Cactus) >= cost {
-                let slot = sh.state.resources.entry(Item::Cactus).or_insert(0);
-                *slot = slot.saturating_sub(cost);
-                out.add_res(Item::Cactus, -(cost as i64));
-                sh.state.tiles[idx].plant = Some(PlantState::special(PlantKind::Apple));
-                sh.state.tiles[idx].bare = 0.0;
-                sh.dino.apple = Some((ctx.x, ctx.y));
-                text = format!("Dinosaur hat on — apple placed (-{} Cactus)", cost);
-            }
-            mark(sh, &mut out, idx);
-            let mut ev = base_event(sh.state.time, "hat", ctx);
-            ev.text = Some(text);
-            attach(&mut out, ev);
-            commit(sh, ctx, out);
-            true
-        }
-        Hat::Straw => {
-            if !sh.dino.active {
-                commit(sh, ctx, out);
-                return true;
-            }
-            if sh.dino.wearer != ctx.id {
-                commit(sh, ctx, out);
-                return false;
-            }
-            let tail: Vec<(u32, u32)> = sh.dino.tail.iter().copied().collect();
-            let apple = sh.dino.apple;
-            let tail_len = sh.dino.tail_len;
-            let mut touched: Vec<usize> = Vec::new();
-            for (x, y) in tail {
-                let i = sh.state.idx(x, y);
-                let is_tail = sh.state.tiles[i]
-                    .plant
-                    .as_ref()
-                    .map(|p| p.kind == PlantKind::Dinosaur)
-                    .unwrap_or(false);
-                if is_tail {
-                    clear_plant_raw(&mut sh.state, i);
-                    touched.push(i);
-                }
-            }
-            if let Some((ax, ay)) = apple {
-                let i = sh.state.idx(ax, ay);
-                let is_apple = sh.state.tiles[i]
-                    .plant
-                    .as_ref()
-                    .map(|p| p.kind == PlantKind::Apple)
-                    .unwrap_or(false);
-                if is_apple {
-                    clear_plant_raw(&mut sh.state, i);
-                    touched.push(i);
-                }
-            }
-            let bones = bone_yield(&sh.state, tail_len as u64);
-            if bones > 0 {
-                sh.state.add_item(Item::Bone, bones);
-                out.add_res(Item::Bone, bones as i64);
-                sh.state.stats.bones_earned += bones;
-                sh.state.stats.longest_tail = sh.state.stats.longest_tail.max(tail_len as u64);
-            }
-            sh.dino = DinoState::default();
-            touched.sort_unstable();
-            touched.dedup();
-            for i in touched {
-                mark(sh, &mut out, i);
-            }
-            let text = if bones > 0 {
-                format!("Tail cashed out: {} segments → +{} Bone", tail_len, bones)
-            } else {
-                "Dinosaur hat removed — no tail to cash out".to_string()
-            };
-            let mut ev = base_event(sh.state.time, "hat", ctx);
-            ev.text = Some(text);
-            attach(&mut out, ev);
-            commit(sh, ctx, out);
-            true
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Economy API
 // ---------------------------------------------------------------------------
 
@@ -1949,7 +1663,6 @@ pub fn unlock(tech: Unlock) -> bool {
             let mut ev = base_event(sh.state.time, "unlock", ctx);
             ev.unlock = Some(UnlockEvent { tech, level: new_level });
             if tech == Unlock::Expand {
-                abort_dino(&mut sh);
                 ev.text = Some(format!(
                     "Field expanded to {}×{} — previous crops cleared",
                     sh.state.size, sh.state.size

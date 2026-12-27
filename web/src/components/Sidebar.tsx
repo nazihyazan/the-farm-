@@ -499,7 +499,7 @@ function ApiPanel() {
 
       {noResults && (
         <div className="api-empty">
-          No API entries match “{query}”. Try <code>harvest</code>, <code>cactus</code> or <code>Hat</code>.
+          No API entries match “{query}”. Try <code>harvest</code>, <code>cactus</code> or <code>rotation</code>.
         </div>
       )}
 
@@ -554,7 +554,7 @@ function ApiPanel() {
             <span>
               <ChevronDown size={15} className={rulesOpen ? 'is-open' : ''} /> Mechanics cheat sheet
             </span>
-            <small>yields · water · companions · mazes · dinosaurs</small>
+            <small>yields · water · companions · mazes · rotation</small>
           </button>
           {rulesOpen && (
             <div className="api-rule-list">

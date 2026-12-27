@@ -60,7 +60,6 @@ const KIND_LABEL: Record<string, string> = {
   swap: 'swap',
   unlock: 'research',
   spawn: 'drone',
-  hat: 'hat',
   maze: 'maze',
   grow: 'rot',
   move: 'move',

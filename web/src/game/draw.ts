@@ -108,8 +108,6 @@ const PAL = {
   hedge: pal('#38480f', '#6d8320', '#a6ba43'),
   gold: pal('#9a6218', '#eab23b', '#ffe68e'),
   chestWood: pal('#5c3414', '#a3672a', '#d59a4e'),
-  apple: pal('#9c2f1c', '#e9572f', '#ffab62'),
-  dino: pal('#5a6412', '#a3b12c', '#dde074'),
   plate: pal('#a66a1c', '#eab240', '#ffe58a'),
 };
 
@@ -1394,13 +1392,6 @@ function drawDeadPumpkin(d: PlantDraw): void {
   if (det) {
     gem(ctx, -s * 0.17, s * 0.21, s * 0.03, s * 0.038, '#9ba56c', '#5a6340');
     gem(ctx, s * 0.21, s * 0.23, s * 0.024, s * 0.03, '#9ba56c', '#5a6340');
-    // Two tiny diamond flies.
-    const t = performance.now() * 0.001;
-    for (let k = 0; k < 2; k++) {
-      const fx = s * (k === 0 ? 0.2 : -0.22) + Math.cos(t * (3 + k) + k * 2) * s * 0.045;
-      const fy = s * (k === 0 ? -0.06 : 0.02) + Math.sin(t * (3.6 + k) + k) * s * 0.035;
-      diamond(ctx, fx, fy, Math.max(1.1, s * 0.02), Math.max(0.8, s * 0.013), 'rgba(24, 21, 15, 0.72)');
-    }
   }
 }
 
@@ -1503,13 +1494,6 @@ function drawSunflower(d: PlantDraw): void {
     edge: 'rgba(24, 12, 6, 0.55)',
   });
 
-  if (mature && rich) {
-    // Tiny visiting low-poly bee.
-    const t = now * 0.001;
-    const bx = s * 0.27 + Math.sin(t * 2.1 + seed * 5) * s * 0.025;
-    const by = hy - s * 0.12 + Math.cos(t * 2.8) * s * 0.02;
-    gem(ctx, bx, by, s * 0.026, s * 0.02, '#ffe07a', '#b97c28', s * 0.012);
-  }
   ctx.restore();
 }
 
@@ -1826,108 +1810,6 @@ function drawTreasure(d: PlantDraw): void {
   }
 }
 
-function drawApple(d: PlantDraw): void {
-  const { ctx, s, seed, now, tiny, detail: det } = d;
-  const pulse = 0.5 + 0.5 * Math.sin(now * 0.004);
-  if (!tiny) {
-    const glow = ctx.createRadialGradient(0, s * 0.03, s * 0.02, 0, s * 0.03, s * 0.4);
-    glow.addColorStop(0, `rgba(255, 127, 104, ${0.16 + pulse * 0.08})`);
-    glow.addColorStop(1, 'rgba(255, 127, 104, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, s * 0.03, s * 0.4, 0, TAU);
-    ctx.fill();
-    lowShadow(ctx, 0, s * 0.33, s * 0.2, s * 0.05, SHADOW);
-  }
-  ctx.save();
-  if (!tiny) ctx.translate(0, s * 0.015 + Math.sin(now * 0.003 + seed * 4) * s * 0.01);
-
-  // Stem and folded leaf sit behind the fruit.
-  if (!tiny) {
-    poly(ctx, [[-s * 0.022, -s * 0.18], [s * 0.012, -s * 0.19], [s * 0.055, -s * 0.34], [s * 0.028, -s * 0.35]], '#6b4a2b');
-    blade(ctx, s * 0.035, -s * 0.22, s * 0.19, -s * 0.31, s * 0.055, '#a3df88', '#3e8855', 0.48);
-  }
-
-  if (tiny) {
-    const b = s * 0.3;
-    poly(ctx, [[0, -b], [b * 0.9, -b * 0.15], [b * 0.55, b * 0.7], [0, b * 0.86], [-b * 0.55, b * 0.7], [-b * 0.9, -b * 0.15]], '#e3504a', '#7c1f2b', Math.max(0.5, s * 0.03));
-    poly(ctx, [[0, -b], [-b * 0.9, -b * 0.15], [0, 0]], '#ff9a84');
-    poly(ctx, [[0, 0], [0, b * 0.86], [-b * 0.55, b * 0.7], [-b * 0.9, -b * 0.15]], '#c43c3f');
-  } else {
-    lowPolySphere(ctx, 0, 0, s * 0.245, s * 0.235, {
-      rings: 4,
-      segs: 7,
-      rotY: seed * 5 + 0.7,
-      palette: PAL.apple,
-      edge: 'rgba(72, 16, 22, 0.42)',
-    });
-    poly(ctx, [[-s * 0.15, -s * 0.07], [-s * 0.07, -s * 0.15], [-s * 0.06, -s * 0.08]], 'rgba(255, 236, 220, 0.52)');
-  }
-  ctx.restore();
-
-  if (det) {
-    const tw = 0.4 + 0.6 * Math.abs(Math.sin(now * 0.004 + seed * 3));
-    sparkle(ctx, s * 0.22, -s * 0.26, s * (0.035 + 0.02 * tw), `rgba(255, 232, 194, ${0.45 + 0.4 * tw})`, 0.2);
-  }
-}
-
-function drawDino(d: PlantDraw): void {
-  const { ctx, s, seed, tiny, detail: det, now } = d;
-  const pulse = 0.5 + 0.5 * Math.sin(now * 0.0028 + seed * 5);
-  if (!tiny) lowShadow(ctx, 0, s * 0.31, s * 0.33, s * 0.07, 'rgba(4, 14, 10, 0.3)');
-
-  if (tiny) {
-    const pts: Point[] = [
-      [-s * 0.34, 0],
-      [-s * 0.18, -s * 0.26],
-      [s * 0.1, -s * 0.3],
-      [s * 0.36, -s * 0.04],
-      [s * 0.24, s * 0.24],
-      [-s * 0.16, s * 0.26],
-    ];
-    poly(ctx, pts, '#3aa080', '#14463a', Math.max(0.5, s * 0.03));
-    poly(ctx, [[-s * 0.18, -s * 0.26], [s * 0.1, -s * 0.3], [s * 0.06, 0], [-s * 0.22, -s * 0.02]], '#7bd6b3');
-    poly(ctx, [[-s * 0.2, -s * 0.28], [-s * 0.08, -s * 0.48], [s * 0.02, -s * 0.3]], '#f0c066');
-    poly(ctx, [[s * 0.08, -s * 0.42], [s * 0.22, -s * 0.3], [s * 0.12, -s * 0.26]], '#eab552');
-    return;
-  }
-
-  const bob = Math.sin(now * 0.0016 + seed * 6) * s * 0.008;
-  ctx.save();
-  ctx.translate(0, s * 0.02 + bob);
-
-  lowPolySphere(ctx, 0, 0, s * 0.335, s * 0.3, {
-    rings: 5,
-    segs: 8,
-    rotY: seed * 6 + 0.25,
-    palette: PAL.dino,
-    edge: 'rgba(9, 46, 38, 0.48)',
-  });
-
-  // Amber dorsal plates.
-  const plate = (cx: number, cy: number, w: number, h: number, rot: number) => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rot);
-    poly(ctx, [[-w, 0], [0, -h], [w, 0]], '#f0bf63', 'rgba(107, 68, 20, 0.55)', Math.max(0.6, s * 0.012));
-    poly(ctx, [[-w, 0], [0, -h], [0, 0]], '#ffe199');
-    ctx.restore();
-  };
-  plate(-s * 0.21, -s * 0.2, s * 0.085, s * 0.13, -0.34);
-  plate(-s * 0.02, -s * 0.265, s * 0.1, s * 0.15, 0.02);
-  plate(s * 0.17, -s * 0.225, s * 0.085, s * 0.125, 0.36);
-
-  // Amber spots.
-  gem(ctx, s * 0.14, 0, s * 0.05, s * 0.038, '#ffd88a', '#d99a40', s * 0.012);
-  gem(ctx, -s * 0.13, s * 0.07, s * 0.042, s * 0.034, '#f7c674', '#c68836', s * 0.008);
-  gem(ctx, s * 0.03, s * 0.13, s * 0.036, s * 0.028, '#f2bd6c', '#bd7f31', s * 0.006);
-
-  if (det) {
-    poly(ctx, [[-s * 0.17, -s * 0.09], [-s * 0.07, -s * 0.16], [-s * 0.1, -s * 0.05]], `rgba(216, 255, 235, ${0.16 + pulse * 0.14})`);
-  }
-  ctx.restore();
-}
-
 function drawMatureSparkle(ctx: CanvasRenderingContext2D, s: number, seed: number, now: number): void {
   const tw = 0.5 + 0.5 * Math.sin(now * 0.0036 + seed * 11);
   sparkle(ctx, s * 0.29, -s * 0.31, s * (0.038 + 0.024 * tw), `rgba(255, 228, 166, ${0.5 + tw * 0.45})`, 0.2);
@@ -1935,7 +1817,7 @@ function drawMatureSparkle(ctx: CanvasRenderingContext2D, s: number, seed: numbe
 
 function drawPlant(ctx: CanvasRenderingContext2D, d: PlantDraw): void {
   const { plant, tiny } = d;
-  const harvestable = !['hedge', 'treasure', 'apple', 'dinosaur', 'dead_pumpkin'].includes(plant.kind);
+  const harvestable = !['hedge', 'treasure', 'dead_pumpkin'].includes(plant.kind);
   if (d.mature && harvestable && !tiny) {
     drawMatureSparkle(ctx, d.s, d.seed, d.now);
   }
@@ -1970,12 +1852,6 @@ function drawPlant(ctx: CanvasRenderingContext2D, d: PlantDraw): void {
     case 'treasure':
       drawTreasure(d);
       break;
-    case 'apple':
-      drawApple(d);
-      break;
-    case 'dinosaur':
-      drawDino(d);
-      break;
     default:
       drawGrass(d);
   }
@@ -1986,7 +1862,7 @@ function tileEffectiveProgress(plant: PlantState, tileIndex: number, input: Scen
   mature: boolean;
 } {
   if (plant.kind === 'dead_pumpkin') return { prog: 1, mature: true };
-  if (plant.kind === 'hedge' || plant.kind === 'treasure' || plant.kind === 'apple' || plant.kind === 'dinosaur') {
+  if (plant.kind === 'hedge' || plant.kind === 'treasure') {
     return { prog: 1, mature: true };
   }
   let growth = plant.growth;
@@ -2012,8 +1888,8 @@ const PLANT_UV_U0 = -0.1;
 const PLANT_UV_U1 = 1.4;
 const PLANT_UV_V0 = -0.12;
 const PLANT_UV_V1 = 1.03;
-const NON_HARVEST = new Set(['hedge', 'treasure', 'apple', 'dinosaur', 'dead_pumpkin']);
-const LIVE_FX = new Set(['treasure', 'apple', 'dead_pumpkin']);
+const NON_HARVEST = new Set(['hedge', 'treasure', 'dead_pumpkin']);
+const LIVE_FX = new Set(['treasure', 'dead_pumpkin']);
 
 interface PlantArtLayout {
   ds: number;
@@ -2071,24 +1947,7 @@ function drawSparkleAt(
   sparkle(ctx, x, y, cell * (0.038 + 0.024 * tw), `rgba(255, 228, 166, ${0.5 + tw * 0.45})`, 0.2);
 }
 
-function drawAppleGlow(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  cell: number,
-  now: number,
-): void {
-  const pulse = 0.5 + 0.5 * Math.sin(now * 0.004);
-  const glow = ctx.createRadialGradient(x, y, cell * 0.02, x, y, cell * 0.4);
-  glow.addColorStop(0, `rgba(255, 127, 104, ${0.16 + pulse * 0.08})`);
-  glow.addColorStop(1, 'rgba(255, 127, 104, 0)');
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(x, y, cell * 0.4, 0, TAU);
-  ctx.fill();
-}
-
-/** Animated glints/flies drawn on top of the baked treasure, apple and husk. */
+/** Animated glints drawn on top of the baked treasure and husk. */
 function drawSpecialFx(
   ctx: CanvasRenderingContext2D,
   kind: string,
@@ -2099,17 +1958,7 @@ function drawSpecialFx(
   detail: boolean,
 ): void {
   if (!detail) return;
-  if (kind === 'apple') {
-    const tw = 0.5 + 0.5 * Math.sin(now * 0.003 + 1.7);
-    sparkle(
-      ctx,
-      px + cell * 0.72,
-      py + cell * 0.24,
-      cell * (0.035 + 0.02 * tw),
-      `rgba(255, 232, 194, ${0.45 + 0.4 * tw})`,
-      0.2,
-    );
-  } else if (kind === 'treasure') {
+  if (kind === 'treasure') {
     const sparks: [number, number, number][] = [
       [-0.29, -0.22, 0.0],
       [0.28, -0.14, 1.7],
@@ -2235,7 +2084,6 @@ function drawPlantArt(o: PlantArtDraw): void {
         sh.height * ds,
       );
     }
-    if (o.kind === 'apple' && !o.tiny) drawAppleGlow(ctx, px + cell * 0.5, py + cell * 0.4, cell, o.now);
     if (sparkleOn) drawSparkleAt(ctx, px + cell * 0.79, py + cell * 0.19, cell, o.seed, o.now);
     const sway =
       Math.sin(o.now * 0.0015 + o.seed * 11 + px * 0.013) * 0.019 +
@@ -2251,7 +2099,6 @@ function drawPlantArt(o: PlantArtDraw): void {
     ctx.drawImage(o.atlas, o.stage * mc, o.variant * mc, mc, mc, left, top, ds, ds);
     ctx.restore();
   } else {
-    if (o.kind === 'apple' && !o.tiny) drawAppleGlow(ctx, px + cell * 0.5, py + cell * 0.4, cell, o.now);
     const spr = plantArtSprite({
       kind: o.kind,
       variant: o.variant,
@@ -3440,9 +3287,9 @@ export function drawScene(input: SceneInput): void {
       });
       continue;
     }
-    // Treasure and apples stay live for their pulse/sparkle; every other crop
+    // Treasure stays live for its sparkle; every other crop
     // can be painted once into a sprite and blitted.
-    if (useSprites && tile.plant.kind !== 'treasure' && tile.plant.kind !== 'apple') {
+    if (useSprites && tile.plant.kind !== 'treasure') {
       blit(
         ctx,
         plantSprite(

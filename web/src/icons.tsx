@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
 import {
-  Bone,
   Bot,
   Carrot,
   Droplets,
@@ -10,6 +9,7 @@ import {
   HeartHandshake,
   Map as MapIcon,
   Maximize2,
+  Repeat2,
   Sprout,
   Trees,
   Trophy,
@@ -143,8 +143,6 @@ export function ItemGlyph({ id, ...props }: GlyphProps & { id: ItemId }) {
       return <CactusGlyph {...props} />;
     case 'gold':
       return <Gem {...props} />;
-    case 'bone':
-      return <Bone {...props} />;
     case 'weird_substance':
       return <WeirdGlyph {...props} />;
     case 'water':
@@ -184,8 +182,8 @@ export function TechGlyph({ icon, ...props }: GlyphProps & { icon: string }) {
       return <HeartHandshake {...props} />;
     case 'map':
       return <MapIcon {...props} />;
-    case 'bone':
-      return <Bone {...props} />;
+    case 'cycle':
+      return <Repeat2 {...props} />;
     case 'trophy':
       return <Trophy {...props} />;
     default:

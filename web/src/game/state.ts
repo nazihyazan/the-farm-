@@ -1,4 +1,4 @@
-import type { Catalog, GameState, RunEvent, RunOutput } from '../types';
+import type { Catalog, GameState, ItemId, PlantKind, RunEvent, RunOutput, Tile, UnlockId } from '../types';
 
 export const SAVE_KEY = 'rewritten-farm-save-v1';
 
@@ -38,15 +38,102 @@ export function makeNewGame(initial: GameState, legacy = 0): GameState {
   return state;
 }
 
+const ITEM_IDS: ItemId[] = [
+  'hay',
+  'wood',
+  'carrot',
+  'pumpkin',
+  'power',
+  'cactus',
+  'gold',
+  'weird_substance',
+  'water',
+  'fertilizer',
+];
+
+const UNLOCK_IDS: UnlockId[] = [
+  'plant',
+  'expand',
+  'grass',
+  'speed',
+  'trees',
+  'carrots',
+  'watering',
+  'fertilizer',
+  'pumpkins',
+  'sunflowers',
+  'megafarm',
+  'cactus',
+  'polyculture',
+  'mazes',
+  'rotation',
+  'leaderboard',
+];
+
+const PLANT_KINDS: PlantKind[] = [
+  'grass',
+  'bush',
+  'tree',
+  'carrot',
+  'pumpkin',
+  'sunflower',
+  'cactus',
+  'dead_pumpkin',
+  'hedge',
+  'treasure',
+];
+
 export function normalizeState(raw: GameState, initial: GameState): GameState {
-  // Merge defaults for forward compatibility with older saves.
+  // Merge defaults for forward compatibility with older saves, and strip legacy
+  // keys that no longer exist in the Rust enums (serde rejects unknown variants).
   const base = clone(initial);
+  const rawRecord = raw as unknown as {
+    resources?: Record<string, unknown>;
+    unlocks?: Record<string, unknown>;
+    tiles?: unknown[];
+    stats?: Record<string, unknown>;
+  };
+  const resources: Partial<Record<ItemId, number>> = {};
+  for (const id of ITEM_IDS) {
+    const value = rawRecord.resources?.[id];
+    if (typeof value === 'number' && Number.isFinite(value)) resources[id] = value;
+  }
+  const unlocks: Partial<Record<UnlockId, number>> = {};
+  for (const id of UNLOCK_IDS) {
+    const value = rawRecord.unlocks?.[id];
+    if (typeof value === 'number' && Number.isFinite(value)) unlocks[id] = value;
+  }
+  const tiles = Array.isArray(rawRecord.tiles)
+    ? rawRecord.tiles.map((entry) => {
+        const tile = (entry ?? {}) as Partial<Tile> & { plant?: { kind?: string } | null; last_crop?: unknown };
+        const kind = tile.plant?.kind as string | undefined;
+        // Legacy plants that no longer exist in the Rust enum are cleared; the tile becomes empty ground.
+        const plant =
+          tile.plant && typeof kind === 'string' && PLANT_KINDS.includes(kind as PlantKind)
+            ? tile.plant
+            : null;
+        const lastCrop = tile.last_crop;
+        const last_crop =
+          typeof lastCrop === 'string' && PLANT_KINDS.includes(lastCrop as PlantKind)
+            ? (lastCrop as PlantKind)
+            : null;
+        return { ...tile, plant, last_crop } as Tile;
+      })
+    : base.tiles;
+  const rawStats = rawRecord.stats && typeof rawRecord.stats === 'object' ? rawRecord.stats : {};
+  const mergedStats = { ...base.stats, ...rawStats } as Record<string, unknown>;
+  // Drop retired stats (longest_tail, bones_earned) by copying only known keys.
+  const stats = { ...base.stats } as unknown as Record<string, unknown>;
+  for (const key of Object.keys(stats)) {
+    if (typeof mergedStats[key] === 'number') stats[key] = mergedStats[key];
+  }
   const state: GameState = {
     ...base,
     ...raw,
-    resources: { ...(raw.resources ?? {}) },
-    unlocks: { ...(raw.unlocks ?? {}) },
-    stats: { ...base.stats, ...(raw.stats ?? {}) },
+    resources,
+    unlocks,
+    tiles,
+    stats: stats as unknown as GameState['stats'],
     legacy: raw.legacy ?? 0,
   };
   return state;
@@ -101,7 +188,6 @@ const ITEM_LABELS: Record<string, string> = {
   power: 'Power',
   cactus: 'Cactus',
   gold: 'Gold',
-  bone: 'Bone',
   weird_substance: 'Weird Substance',
 };
 
@@ -120,14 +206,6 @@ export function compactPopupText(ev: RunEvent): string {
     const text = ev.text ?? 'Research unlocked';
     return text.replace('Unlocked ', '').replace('Field expanded', 'Field →').slice(0, 46);
   }
-  if (ev.kind === 'hat') {
-    const positive = resEntries.filter(([, v]) => v > 0);
-    if (positive.length) return resText();
-    const text = ev.text ?? '';
-    if (text.includes('apple placed')) return 'Dino hat on';
-    if (text.includes('not enough')) return 'Dino hat — no apples';
-    return text.split('—')[0].trim();
-  }
   if (ev.kind === 'harvest' && ev.snapshot) {
     const afterArrow = (ev.text ?? '').split('→')[1];
     return (afterArrow ? afterArrow.trim() : ev.text ?? 'Treasure!').slice(0, 46);
@@ -144,7 +222,7 @@ export function eventTone(ev: RunEvent): 'gain' | 'tech' | 'magic' | 'warn' | 'i
   if (ev.kind === 'maze') return 'magic';
   if (ev.kind === 'spawn') return 'info';
   if (ev.kind === 'grow') return 'warn';
-  if (ev.text && /rotted|no apples|not enough/i.test(ev.text)) return 'warn';
+  if (ev.text && /rotted|not enough/i.test(ev.text)) return 'warn';
   if (ev.res && Object.values(ev.res).some((v) => (v ?? 0) > 0)) return 'gain';
   if (ev.kind === 'harvest' && ev.snapshot) return 'tech';
   return 'info';

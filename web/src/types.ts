@@ -6,7 +6,6 @@ export type ItemId =
   | 'power'
   | 'cactus'
   | 'gold'
-  | 'bone'
   | 'weird_substance'
   | 'water'
   | 'fertilizer';
@@ -26,7 +25,7 @@ export type UnlockId =
   | 'cactus'
   | 'polyculture'
   | 'mazes'
-  | 'dinosaurs'
+  | 'rotation'
   | 'leaderboard';
 
 export type Direction = 'north' | 'east' | 'south' | 'west';
@@ -41,10 +40,7 @@ export type Entity =
   | 'cactus'
   | 'dead_pumpkin'
   | 'hedge'
-  | 'treasure'
-  | 'apple'
-  | 'dinosaur';
-export type Hat = 'straw' | 'dinosaur';
+  | 'treasure';
 export type PlantKind = Entity;
 
 export interface PlantState {
@@ -62,6 +58,8 @@ export interface Tile {
   plant?: PlantState | null;
   water: number;
   bare: number;
+  /** Plant kind harvested last on this tile, for Crop Rotation. */
+  last_crop?: Entity | null;
 }
 
 export interface Stats {
@@ -77,8 +75,7 @@ export interface Stats {
   max_fusion: number;
   best_chain: number;
   mazes_solved: number;
-  longest_tail: number;
-  bones_earned: number;
+  rotated_harvests: number;
   rewrites: number;
 }
 

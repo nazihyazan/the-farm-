@@ -142,15 +142,16 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
     tip: 'Dose = field size × 2^(maze level − 1). locate_treasure() points to the chest, can_move() tests hedges, and use_item(Item::WeirdSubstance) on the Treasure re-rolls a maze.',
   },
   {
-    id: 'prehistoric-pet',
+    id: 'crop-rotation',
     eyebrow: 'Chapter 13',
-    title: 'Prehistoric pet',
+    title: 'Crop rotation',
     description:
-      'Unlock Dinosaurs and wear change_hat(Hat::Dinosaur). Eat apples to grow your tail, then switch back to Hat::Straw — or let the shift end — to cash the tail in as Bones. Apples cost Cactus.',
-    goal: (s) => lvl(s, 'dinosaurs') >= 1 && (s.stats.bones_earned ?? 0) > 0,
+      'Unlock Crop Rotation. Every tile remembers its previous harvest; harvesting a different crop adds 10% of its base yield per level, rounded up. Replant a different crop to claim the bonus.',
+    goal: (s) => lvl(s, 'rotation') >= 1 && (s.stats.rotated_harvests ?? 0) > 0,
     progress: (s) =>
-      `Dinosaurs Lv ${lvl(s, 'dinosaurs')} · Longest tail ${s.stats.longest_tail ?? 0} · ${amountOf(s, 'bone')} Bone`,
-    tip: 'You cannot reverse into your own tail, and field edges are walls while wearing the hat. locate_apple() shows where the next snack is.',
+      `Crop Rotation Lv ${lvl(s, 'rotation')} · ${s.stats.rotated_harvests ?? 0} rotated harvests`,
+    templateId: 'rotation',
+    tip: 'Tilling and clearing preserve a tile’s remembered crop, so alternating crops on the same tile claims the bonus every other harvest.',
   },
   {
     id: 'legend',
@@ -160,7 +161,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
       'Research every system and save up for The Leaderboard. Buying it makes the farm legendary and unlocks Rewrite: a New Game+ that keeps your Legacy stars.',
     goal: (s) => lvl(s, 'leaderboard') >= 1,
     progress: (s) =>
-      `Reqs: Overclock 6/6 · Megafarm 2+ · Polyculture 1+ · Mazes 1+ · Dinosaurs 1+`,
+      `Reqs: Overclock 6/6 · Megafarm 2+ · Polyculture 1+ · Mazes 1+ · Crop Rotation 1+`,
   },
 ];
 

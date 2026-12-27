@@ -80,8 +80,7 @@ SAMPLES_DRONE = 28
 # Uniform world-space scale per kind so every plant reads at a similar size.
 PLANT_SCALE = {
     'grass': 1.12, 'carrot': 2.05, 'pumpkin': 1.45, 'sunflower': 0.86, 'bush': 1.22,
-    'tree': 1.02, 'cactus': 1.1, 'hedge': 1.05, 'treasure': 1.58, 'apple': 1.30,
-    'dinosaur': 1.12, 'dead_pumpkin': 1.22,
+    'tree': 1.02, 'cactus': 1.1, 'hedge': 1.05, 'treasure': 1.58, 'dead_pumpkin': 1.22,
 }
 
 # (kind, builder, variant_count)  Crops first, then static specials.
@@ -95,8 +94,6 @@ PLANT_DEFS = [
     ('cactus', models.build_cactus, 2),
     ('hedge', models.build_hedge, 1),
     ('treasure', models.build_treasure, 1),
-    ('apple', models.build_apple, 1),
-    ('dinosaur', models.build_dino, 1),
     ('dead_pumpkin', models.build_dead_pumpkin, 1),
 ]
 KIND_NAMES = [k for k, _, _ in PLANT_DEFS]

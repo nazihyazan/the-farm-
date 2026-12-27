@@ -340,7 +340,7 @@ interface MeshFace {
 /**
  * Draws a low-poly ellipsoid: a rings × segs latitude/longitude mesh with
  * flat-shaded facets sorted back-to-front. Used for berries, canopies,
- * pumpkins, apples, dinosaur bodies and the drone chassis.
+ * pumpkins, crops and the drone chassis.
  */
 export function lowPolySphere(
   ctx: CanvasRenderingContext2D,

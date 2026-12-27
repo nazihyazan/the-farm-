@@ -725,7 +725,6 @@ kbd {
   color: #ffe08a;
   background: rgba(244, 201, 93, 0.14);
 }
-.feed-kind.kind-hat,
 .feed-kind.kind-maze {
   color: #e3c7f5;
   background: rgba(180, 140, 220, 0.16);
@@ -1290,12 +1289,6 @@ kbd {
 }
 .tile-tone-treasure {
   background: #f4db8c;
-}
-.tile-tone-apple {
-  background: #f0623c;
-}
-.tile-tone-dinosaur {
-  background: #b9c24a;
 }
 .tile-tone-dead_pumpkin {
   background: #a9846a;

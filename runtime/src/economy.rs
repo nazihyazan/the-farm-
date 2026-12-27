@@ -196,7 +196,7 @@ pub fn catalog() -> Catalog {
                 LevelDef { cost: vec![c(Item::Wood, 120), c(Item::Carrot, 70), c(Item::Power, 50)], note: "Unlocks drones. Fleet cap 2.".into() },
                 LevelDef { cost: vec![c(Item::Pumpkin, 260), c(Item::Power, 180)], note: "Fleet cap 4.".into() },
                 LevelDef { cost: vec![c(Item::Pumpkin, 900), c(Item::Gold, 70)], note: "Fleet cap 8.".into() },
-                LevelDef { cost: vec![c(Item::Gold, 260), c(Item::Bone, 120), c(Item::Power, 1200)], note: "Fleet cap 16.".into() },
+                LevelDef { cost: vec![c(Item::Gold, 260), c(Item::Cactus, 350), c(Item::Power, 1200)], note: "Fleet cap 16.".into() },
             ],
         },
         TechDef {
@@ -247,18 +247,18 @@ pub fn catalog() -> Catalog {
             ],
         },
         TechDef {
-            id: Unlock::Dinosaurs,
-            name: "Dinosaurs".into(),
+            id: Unlock::Rotation,
+            name: "Crop Rotation".into(),
             category: "Frontier".into(),
-            icon: "bone".into(),
-            tagline: "Borrow a tail, earn some bones".into(),
-            description: "Level 1 unlocks change_hat(Hat::Dinosaur). Each apple costs Cactus × 4 × level, is eaten by moving onto or off it, and grows the tail by one. Moving into your own tail fails. change_hat(Hat::Straw) — or the end of the shift — cashes the tail for length² × level Bones. locate_apple() finds the next snack.".into(),
+            icon: "cycle".into(),
+            tagline: "Alternate crops, richer harvests".into(),
+            description: "Harvesting a crop from a tile whose previous harvest was a different crop pays a bonus of 10% of the crop's base yield per level (rounded up). Alternate crops across the field to claim it on every harvest.".into(),
             max_level: 3,
             prerequisites: vec![prereq(Unlock::Cactus, 1, "Cactus"), prereq(Unlock::Sunflowers, 1, "Sunflowers")],
             levels: vec![
-                LevelDef { cost: vec![c(Item::Cactus, 120), c(Item::Carrot, 100), c(Item::Power, 90)], note: "Unlocks dino hat. Apples cost 4 Cactus, tail pays n² Bones.".into() },
-                LevelDef { cost: vec![c(Item::Bone, 160), c(Item::Pumpkin, 350), c(Item::Gold, 40)], note: "Apples cost 8 Cactus, tail pays 2n² Bones.".into() },
-                LevelDef { cost: vec![c(Item::Bone, 900), c(Item::Power, 700), c(Item::Gold, 200)], note: "Apples cost 12 Cactus, tail pays 3n² Bones.".into() },
+                LevelDef { cost: vec![c(Item::Cactus, 120), c(Item::Carrot, 100), c(Item::Power, 90)], note: "Rotation bonus +10% on alternating crops.".into() },
+                LevelDef { cost: vec![c(Item::Pumpkin, 350), c(Item::Gold, 40), c(Item::Cactus, 160)], note: "Rotation bonus +20%.".into() },
+                LevelDef { cost: vec![c(Item::Pumpkin, 900), c(Item::Power, 700), c(Item::Gold, 200)], note: "Rotation bonus +30%.".into() },
             ],
         },
         TechDef {
@@ -274,11 +274,11 @@ pub fn catalog() -> Catalog {
                 prereq(Unlock::Megafarm, 2, "Megafarm 2"),
                 prereq(Unlock::Polyculture, 1, "Polyculture"),
                 prereq(Unlock::Mazes, 1, "Hedge Mazes"),
-                prereq(Unlock::Dinosaurs, 1, "Dinosaurs"),
+                prereq(Unlock::Rotation, 1, "Crop Rotation"),
             ],
             levels: vec![
                 LevelDef {
-                    cost: vec![c(Item::Gold, 400), c(Item::Power, 800), c(Item::Pumpkin, 1500), c(Item::Bone, 600), c(Item::Cactus, 400)],
+                    cost: vec![c(Item::Gold, 500), c(Item::Power, 900), c(Item::Pumpkin, 1500), c(Item::Cactus, 600)],
                     note: "Legendary status. Unlocks Rewrite (New Game+).".into(),
                 },
             ],
@@ -312,7 +312,7 @@ pub fn max_level(tech: Unlock) -> u32 {
         Unlock::Speed => 8,
         Unlock::Trees | Unlock::Carrots | Unlock::Pumpkins => 5,
         Unlock::Watering | Unlock::Fertilizer | Unlock::Sunflowers | Unlock::Megafarm | Unlock::Cactus | Unlock::Mazes => 4,
-        Unlock::Polyculture | Unlock::Dinosaurs => 3,
+        Unlock::Polyculture | Unlock::Rotation => 3,
     }
 }
 
@@ -400,6 +400,7 @@ pub fn reset_field(state: &mut GameState, expand_level: u32) {
             plant: Some(grass),
             water,
             bare: 0.0,
+            last_crop: None,
         });
     }
     state.tiles = tiles;
@@ -482,14 +483,8 @@ pub fn maze_gold(state: &GameState) -> u64 {
     state.size as u64 * 20 * (1u64 << (lvl - 1).min(10))
 }
 
-pub fn apple_cost(state: &GameState) -> u64 {
-    let lvl = state.level(Unlock::Dinosaurs).max(1);
-    4 * lvl as u64
-}
-
-pub fn bone_yield(state: &GameState, tail_len: u64) -> u64 {
-    let lvl = state.level(Unlock::Dinosaurs).max(1) as u64;
-    tail_len * tail_len * lvl
+pub fn rotation_bonus(level: u32) -> f64 {
+    0.1 * level as f64
 }
 
 pub fn polyculture_bonus(level: u32) -> f64 {

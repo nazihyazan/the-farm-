@@ -283,58 +283,41 @@ fn main() {
 `,
   },
   {
-    id: 'dino',
-    name: 'Dinosaur apples',
-    description: 'Wear the Dinosaur hat, chase apples reported by locate_apple(), then cash out the tail.',
+    id: 'rotation',
+    name: 'Crop rotation',
+    description: 'Alternate Grass and Carrots on every tile to claim the rotation bonus.',
     code: `use farm::*;
 
-fn crawl(tx: u32, ty: u32) -> bool {
-    let mut guard = 0;
-    while (get_pos_x() != tx || get_pos_y() != ty) && guard < 64 {
-        guard += 1;
-        let px = get_pos_x();
-        let py = get_pos_y();
-        if px < tx && can_move(Direction::East) {
-            move_dir(Direction::East);
-        } else if px > tx && can_move(Direction::West) {
-            move_dir(Direction::West);
-        } else if py < ty && can_move(Direction::North) {
-            move_dir(Direction::North);
-        } else if py > ty && can_move(Direction::South) {
-            move_dir(Direction::South);
-        } else if can_move(Direction::East) {
-            move_dir(Direction::East);
-        } else if can_move(Direction::West) {
-            move_dir(Direction::West);
-        } else if can_move(Direction::North) {
-            move_dir(Direction::North);
-        } else if can_move(Direction::South) {
-            move_dir(Direction::South);
-        } else {
-            break;
-        }
-    }
-    get_pos_x() == tx && get_pos_y() == ty
-}
-
 fn main() {
-    if num_unlocked(Unlock::Dinosaurs) == 0 {
+    if num_unlocked(Unlock::Rotation) == 0 {
         return;
     }
-    change_hat(Hat::Dinosaur);
-    // Step off the starting tile to eat the first apple.
-    move_dir(Direction::East);
-    let mut apples = 0;
-    while apples < 64 {
-        let Some((ax, ay)) = locate_apple() else {
-            break;
-        };
-        if !crawl(ax, ay) {
-            break;
+    loop {
+        let size = get_world_size();
+        for _ in 0..size {
+            for _ in 0..size {
+                let prev = get_entity_type();
+                if can_harvest() {
+                    harvest();
+                }
+                if get_entity_type().is_none() {
+                    // Alternate Carrot → Grass; everything else → Carrot.
+                    if prev == Some(Entity::Carrot) {
+                        plant(Entity::Grass);
+                    } else if num_unlocked(Unlock::Carrots) > 0 {
+                        if get_ground_type() == Ground::Grassland {
+                            till();
+                        }
+                        plant(Entity::Carrot);
+                    } else {
+                        plant(Entity::Grass);
+                    }
+                }
+                move_dir(Direction::East);
+            }
+            move_dir(Direction::North);
         }
-        apples += 1;
     }
-    change_hat(Hat::Straw);
 }
 `,
   },

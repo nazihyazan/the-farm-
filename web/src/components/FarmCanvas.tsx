@@ -94,7 +94,7 @@ function buildTip(state: GameState, idx: number, growthAt: (idx: number) => numb
     };
   }
 
-  const special = ['hedge', 'treasure', 'apple', 'dinosaur', 'dead_pumpkin'].includes(plant.kind);
+  const special = ['hedge', 'treasure', 'dead_pumpkin'].includes(plant.kind);
   const growth = special && plant.kind !== 'dead_pumpkin' ? plant.growth : growthAt(idx);
   const mature = special ? plant.kind === 'dead_pumpkin' : isMatureAt(plant, growth);
   const prog = special ? (plant.kind === 'dead_pumpkin' ? 1 : 0) : plantProgress(plant, growth);
@@ -111,12 +111,6 @@ function buildTip(state: GameState, idx: number, growthAt: (idx: number) => numb
       subtitle = `Harvest to claim ${Math.round(gold)} Gold and clear the maze.`;
       break;
     }
-    case 'apple':
-      subtitle = 'The dinosaur’s next snack. Move onto it to grow the tail.';
-      break;
-    case 'dinosaur':
-      subtitle = 'A segment of the dinosaur’s tail. Cash out with Hat::Straw.';
-      break;
     case 'dead_pumpkin':
       subtitle = 'Rotten. till() removes it (and flips the ground).';
       rows.push({ label: 'Harvestable', value: 'No' });
@@ -153,6 +147,18 @@ function buildTip(state: GameState, idx: number, growthAt: (idx: number) => numb
       }
       if (plant.fertilized) {
         rows.push({ label: 'Fertilized', value: 'Harvest adds half as Weird Substance' });
+      }
+      const rotLvl = state.unlocks.rotation ?? 0;
+      if (rotLvl > 0 && ['grass', 'bush', 'tree', 'carrot', 'pumpkin', 'sunflower', 'cactus'].includes(plant.kind)) {
+        const prev = tile.last_crop ?? null;
+        const bonusPct = rotLvl * 10;
+        const value =
+          prev == null
+            ? `First recorded harvest — alternate crops for +${bonusPct}%`
+            : prev === plant.kind
+              ? `Repeats ${PLANT_NAMES[prev] ?? prev} — no bonus`
+              : `Different from ${PLANT_NAMES[prev] ?? prev} → +${bonusPct}%`;
+        rows.push({ label: 'Crop rotation', value });
       }
       if (interpolation && plant.rate > 0 && !mature) {
         rows.push({ label: 'Growth rate', value: `${plant.rate.toFixed(2)}× at this moisture` });

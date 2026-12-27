@@ -988,7 +988,7 @@ def build_cactus(mb, p, variant):
 
 
 # ---------------------------------------------------------------------------
-# Special plants: hedge, treasure, apple, dino, dead pumpkin
+# Special plants: hedge, treasure, dead pumpkin
 # ---------------------------------------------------------------------------
 
 def build_hedge(mb, p, variant):
@@ -1167,121 +1167,6 @@ def build_treasure(mb, p, variant):
     for k in range(4):
         add_ellipsoid(mb, (0.23 + 0.035 * (k % 2), -0.11 + 0.045 * k, lid_z + 0.008),
                       (0.045, 0.032, 0.014), gold[3 if k % 2 else 2], segs=10, rings=4, rot_z=0.4 * k)
-
-
-def build_apple(mb, p, variant):
-    reds = [mb.mat(h, 0.30, coat=0.35) for h in ('#691416', '#8d1c1c', '#ae2820', '#cb3a29', '#e35a3c')]
-    rng = random.Random(990)
-
-    def apple_mat(fx, fy, fz):
-        t = fz / 0.62
-        light = (-(fx) * 0.9 + fz * 0.55 - fy * 0.15)
-        if light > 0.24 and t > 0.52:
-            return reds[4]
-        if light > 0.13:
-            return reds[3]
-        if light > -0.05:
-            return reds[2]
-        if light > -0.26:
-            return reds[1]
-        return reds[0]
-
-    prof = [(0.004, 0.006), (0.085, 0.018), (0.18, 0.06), (0.255, 0.135), (0.305, 0.24),
-            (0.32, 0.34), (0.30, 0.435), (0.225, 0.51), (0.14, 0.555), (0.075, 0.575),
-            (0.036, 0.565), (0.0, 0.525)]
-
-    def lobes(th, z, r):
-        return 1.0 + 0.028 * math.cos(5.0 * th + 0.4) * math.sin(math.pi * min(1.0, max(0.0, z / 0.6)))
-
-    add_lathe(mb, prof, apple_mat, segs=44, center=(0.0, 0.0, 0.035), radial=lobes, cap=True)
-    # Tiny dimple shadow disc at the top.
-    dim = mb.mat('#4e1414', 0.55)
-    add_ellipsoid(mb, (0.0, 0.0, 0.607), (0.05, 0.05, 0.02), dim, segs=10, rings=4)
-    # Stem curling up and back.
-    stem = mb.mat('#5d4322', 0.78)
-    add_tube(mb, [(0.0, 0.0, 0.60), (0.012, 0.012, 0.675), (0.045, 0.018, 0.735),
-                  (0.092, 0.01, 0.762)], [0.020, 0.016, 0.013, 0.010], stem, segs=6)
-    # Folded glossy leaf.
-    leaf = [mb.mat(h, 0.5) for h in ('#3c6e1a', '#5c8f2a', '#8db53f')]
-    add_blade(mb, (0.03, 0.012, 0.70), 0.21, 0.29, 0.095, -0.75, 0.9, 0.35, leaf[1], segs=6,
-              fold=0.26, tip_mat=leaf[2], side_curve=0.08)
-    add_blade(mb, (0.035, 0.004, 0.692), 0.185, 0.25, 0.06, -0.72, 0.9, 0.32, leaf[0], segs=5,
-              fold=0.2, side_curve=0.07)
-    # A couple of water droplets on the lit shoulder.
-    dew = mb.mat('#e8f6ff', 0.08, alpha=1.0, coat=0.5)
-    for dx, dy, dz, rr in ((-0.16, -0.20, 0.44, 0.018), (-0.07, -0.25, 0.36, 0.013)):
-        add_ellipsoid(mb, (dx, dy, dz), (rr, rr * 0.7, rr * 1.25), dew, segs=7, rings=5)
-
-
-def build_dino(mb, p, variant):
-    teal = [mb.mat(h, 0.55) for h in ('#1f5646', '#2d7460', '#3f927a', '#5eb096', '#86cfb4')]
-    belly = [mb.mat(h, 0.62) for h in ('#b9c77c', '#d6dd9a')]
-    amber = [mb.mat(h, 0.42, coat=0.15) for h in ('#b97924', '#d99a3c', '#f4c35e', '#ffe091')]
-    dark = mb.mat('#16301f', 0.4)
-    white = mb.mat('#f4f1de', 0.4)
-    # Plumage/topiary body built from overlapping rounded forms.
-    add_ellipsoid(mb, (0.02, 0.0, 0.42), (0.31, 0.205, 0.225), teal[2], segs=16, rings=9,
-                  noise=0.03, rng=random.Random(41))
-    add_ellipsoid(mb, (0.0, -0.02, 0.34), (0.24, 0.175, 0.135), belly[0], segs=14, rings=8)
-    add_ellipsoid(mb, (0.13, -0.01, 0.49), (0.21, 0.185, 0.16), teal[3], segs=14, rings=8,
-                  noise=0.025, rng=random.Random(42))
-    # Neck curving up to the head.
-    add_tube(mb, [(-0.18, 0.0, 0.48), (-0.25, 0.0, 0.60), (-0.30, 0.0, 0.72), (-0.335, 0.0, 0.80)],
-             [0.145, 0.13, 0.112, 0.105], teal[2], segs=12)
-    add_ellipsoid(mb, (-0.36, -0.005, 0.825), (0.165, 0.125, 0.125), teal[3], segs=14, rings=8)
-    add_ellipsoid(mb, (-0.50, -0.025, 0.785), (0.115, 0.10, 0.082), teal[4], segs=12, rings=7)
-    # Snout tip / nostril.
-    add_ellipsoid(mb, (-0.535, -0.03, 0.802), (0.06, 0.078, 0.062), teal[3], segs=10, rings=6)
-    add_ellipsoid(mb, (-0.585, -0.075, 0.815), (0.014, 0.010, 0.010), dark, segs=6, rings=4)
-    # Smiling mouth line: dark tube tucked under snout.
-    add_tube(mb, [(-0.585, -0.075, 0.762), (-0.50, -0.108, 0.742), (-0.42, -0.118, 0.748)],
-             0.013, dark, segs=5)
-    # Eyes.
-    for sx, sy, sc in ((-0.435, -0.112, 1.0), (-0.435, 0.092, 0.8)):
-        add_ellipsoid(mb, (sx, sy, 0.852), (0.038 * sc, 0.028 * sc, 0.040 * sc), white, segs=10, rings=6)
-        add_ellipsoid(mb, (sx - 0.012, sy - 0.018, 0.856), (0.021 * sc, 0.017 * sc, 0.024 * sc), dark, segs=8, rings=5)
-        add_ellipsoid(mb, (sx - 0.021, sy - 0.030, 0.868), (0.007 * sc,) * 3, white, segs=5, rings=3)
-    # Tail tapering away to the right.
-    add_tube(mb, [(0.24, 0.02, 0.42), (0.40, 0.03, 0.40), (0.56, 0.045, 0.35), (0.68, 0.055, 0.33),
-                  (0.76, 0.06, 0.355)], [0.155, 0.125, 0.09, 0.056, 0.022], teal[2], segs=10)
-    add_tube(mb, [(0.30, 0.0, 0.34), (0.50, 0.02, 0.31), (0.67, 0.04, 0.30)],
-             [0.105, 0.055, 0.02], belly[0], segs=8)
-    # Four sturdy legs with rounded feet and pale toenails.
-    legs = [(-0.17, -0.105), (-0.15, 0.105), (0.17, -0.105), (0.19, 0.105)]
-    for i, (lx, ly) in enumerate(legs):
-        topz = 0.32
-        add_tube(mb, [(lx, ly * 0.8, topz), (lx - 0.015, ly, 0.18), (lx - 0.01, ly, 0.075)],
-                 [0.10, 0.085, 0.08], teal[1 if i % 2 == 0 else 2], segs=10)
-        add_ellipsoid(mb, (lx - 0.025, ly, 0.055), (0.105, 0.088, 0.062), teal[2], segs=10, rings=6)
-        for t in range(3):
-            tx = lx - 0.10 - 0.02 * t
-            ty = ly + (t - 1) * 0.045
-            add_ellipsoid(mb, (tx, ty, 0.036), (0.032, 0.024, 0.022), amber[3], segs=7, rings=4)
-    # Amber dorsal plates stepping down the spine.
-    plates = [(-0.335, 0.0, 0.93, 0.070, 0.085, 0.12), (-0.21, 0.0, 0.665, 0.085, 0.105, 0.16),
-              (-0.05, 0.0, 0.64, 0.095, 0.115, 0.18), (0.115, 0.0, 0.63, 0.088, 0.105, 0.165),
-              (0.27, 0.0, 0.585, 0.075, 0.09, 0.14), (0.415, 0.0, 0.525, 0.062, 0.075, 0.11),
-              (0.545, 0.0, 0.455, 0.048, 0.058, 0.085), (0.655, 0.0, 0.415, 0.036, 0.042, 0.062)]
-    for i, (px, py, pz, rw, rt, rh) in enumerate(plates):
-        # U points along the body (X), V thickness (Y), N up (tilted slightly back).
-        ang = -0.25 + 0.08 * i
-        N = Vector((math.sin(ang), 0.0, math.cos(ang)))
-        U = Vector((math.cos(ang), 0.0, -math.sin(ang)))
-        V = Vector((0.0, 1.0, 0.0))
-        add_ellipsoid_axes(mb, (px, py, pz), (U, V, N), (rw, rt, rh),
-                           amber[2 if i % 2 else 1], segs=12, rings=6)
-        add_ellipsoid_axes(mb, (px - 0.01, py - 0.012, pz + rh * 0.35),
-                           (U, V, N), (rw * 0.62, rt * 0.72, rh * 0.55), amber[3], segs=9, rings=4)
-    # Amber spots on the flank.
-    for sx, sz, rr in ((-0.12, 0.47, 0.052), (0.08, 0.41, 0.045), (0.24, 0.45, 0.04),
-                       (0.40, 0.40, 0.034), (-0.245, 0.62, 0.036)):
-        add_ellipsoid(mb, (sx, -0.185 if abs(sx) < 0.3 else -0.14, sz), (rr, rr * 0.32, rr * 1.05),
-                      amber[1], segs=9, rings=4)
-    # Little topiary tufts behind the plates.
-    for i, (px, py, pz, rw, rt, rh) in enumerate(plates[1:6]):
-        for sgn in (-1, 1):
-            add_blade(mb, (px + sgn * 0.05, py - 0.02, pz - rh * 0.35), 0.11, 0.06, 0.035,
-                      sgn * 1.2 + 0.3, 0.7, 0.4, teal[3], segs=3, fold=0.3)
 
 
 def build_dead_pumpkin(mb, p, variant):

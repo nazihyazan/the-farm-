@@ -24,8 +24,6 @@ import treeUrl from '../assets/field3d/plants/tree.webp';
 import cactusUrl from '../assets/field3d/plants/cactus.webp';
 import hedgeUrl from '../assets/field3d/plants/hedge.webp';
 import treasureUrl from '../assets/field3d/plants/treasure.webp';
-import appleUrl from '../assets/field3d/plants/apple.webp';
-import dinosaurUrl from '../assets/field3d/plants/dinosaur.webp';
 import deadPumpkinUrl from '../assets/field3d/plants/dead_pumpkin.webp';
 
 export interface SpriteMeta {
@@ -69,8 +67,6 @@ const PLANT_URLS: Record<string, string> = {
   cactus: cactusUrl,
   hedge: hedgeUrl,
   treasure: treasureUrl,
-  apple: appleUrl,
-  dinosaur: dinosaurUrl,
   dead_pumpkin: deadPumpkinUrl,
 };
 

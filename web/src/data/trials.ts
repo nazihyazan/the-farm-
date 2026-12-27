@@ -62,7 +62,7 @@ const LEAGUE_DEFS: TrialLeagueDef[] = [
     id: 3,
     title: 'Engineer League',
     tagline: 'Machines & tactics',
-    description: 'Cactus chains, drone squads, hedge mazes, dinosaurs and the 8×8 frontier.',
+    description: 'Cactus chains, drone squads, hedge mazes, crop rotation and the 8×8 frontier.',
   },
   {
     id: 4,

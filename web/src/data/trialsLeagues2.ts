@@ -1,6 +1,6 @@
 /**
  * Harvest Trials — Leagues 3 & 4 (Engineer League and Mastery League).
- * Eight trials each: cactus engineering, drones, mazes, dinosaurs, big fields
+ * Eight trials each: cactus engineering, drones, mazes, crop rotation, big fields
  * and the Solar Guild finale.
  */
 
@@ -145,53 +145,50 @@ fn main() {
 }
 `;
 
-const DINO_CRAWL_RUST = `use farm::*;
+const ROTATION_TILES_16 = Array.from({ length: 16 }, (_, i) => [
+  i,
+  { plant: 'carrot', mature: true, last_crop: 'grass' },
+] as [number, { plant: 'carrot'; mature: true; last_crop: 'grass' }]);
 
-fn crawl(tx: u32, ty: u32) {
-    let mut guard = 0;
-    while (get_pos_x() != tx || get_pos_y() != ty) && guard < 48 {
-        guard += 1;
-        let px = get_pos_x();
-        let py = get_pos_y();
-        if px < tx && can_move(Direction::East) {
-            move_dir(Direction::East);
-        } else if px > tx && can_move(Direction::West) {
-            move_dir(Direction::West);
-        } else if py < ty && can_move(Direction::North) {
-            move_dir(Direction::North);
-        } else if py > ty && can_move(Direction::South) {
-            move_dir(Direction::South);
-        } else if py < ty && can_move(Direction::North) {
-            move_dir(Direction::North);
-        } else if py > ty && can_move(Direction::South) {
-            move_dir(Direction::South);
-        } else if can_move(Direction::East) {
-            move_dir(Direction::East);
-        } else if can_move(Direction::West) {
-            move_dir(Direction::West);
-        } else if can_move(Direction::North) {
-            move_dir(Direction::North);
-        } else if can_move(Direction::South) {
-            move_dir(Direction::South);
-        }
-    }
-}
+const ROTATION_RUN_RUST = `use farm::*;
 
 fn main() {
-    change_hat(Hat::Dinosaur);
-    move_dir(Direction::East); // step off the starting tile to eat the first apple
-    for _ in 0..TRIAL_APPLES {
-        if let Some((ax, ay)) = locate_apple() {
-            crawl(ax, ay);
-        } else {
-            break;
+    for _ in 0..4 {
+        for _ in 0..4 {
+            harvest();
+            move_dir(Direction::East);
         }
+        move_dir(Direction::North);
     }
-    change_hat(Hat::Straw);
-    println!("bones={}", num_items(Item::Bone));
+    println!("carrot={}", num_items(Item::Carrot));
 }
 `;
 
+const DOUBLE_ROTATION_RUST = `use farm::*;
+
+fn main() {
+    // Round 1: ripe Carrots after Grass — every tile claims the rotation bonus.
+    for _ in 0..4 {
+        for _ in 0..4 {
+            harvest();
+            move_dir(Direction::East);
+        }
+        move_dir(Direction::North);
+    }
+    // Round 2: till back to Grassland, plant Grass and harvest a different crop again.
+    for _ in 0..4 {
+        for _ in 0..4 {
+            till();
+            plant(Entity::Grass);
+            while !can_harvest() {}
+            harvest();
+            move_dir(Direction::East);
+        }
+        move_dir(Direction::North);
+    }
+    println!("carrot={} hay={}", num_items(Item::Carrot), num_items(Item::Hay));
+}
+`;
 
 export const TRIALS_ENGINEER_LEAGUE: TrialSeed[] = [
   // 17 ──────────────────────────────────────────────────────────────────────
@@ -407,44 +404,42 @@ fn main() {
   },
   // 21 ──────────────────────────────────────────────────────────────────────
   {
-    id: 'apple-runner',
+    id: 'rotation-run',
     league: 3,
-    title: 'Apple Runner',
-    concept: 'change_hat + locate_apple',
-    summary: 'Steer a dinosaur to six apples and cash out the tail as Bone.',
+    title: 'Rotation Run',
+    concept: 'crop rotation',
+    summary: 'Harvest a field of Carrots that last grew Grass to claim the rotation bonus.',
     objective:
-      '`change_hat(Hat::Dinosaur)` drops an Apple under the drone and costs 4 Cactus for the first one; each apple eaten grows the tail by one segment and costs another 4 Cactus to place the next. You start with 24 Cactus — exactly 6 apples. Follow `locate_apple()` to eat 6 apples without biting your own tail, then `change_hat(Hat::Straw)` to cash the 6-segment tail out for 6² × 1 = 36 Bone. The starter eats one apple and leaves.',
+      'Every tile remembers the last crop harvested from it. These 16 tiles last grew Grass, and now hold ripe Carrots. With Crop Rotation Lv 1, harvesting a different crop adds ceil(base yield × 10%) = ceil(2 × 0.1) = 1 bonus, so each Carrot pays 3 instead of 2. Harvest all 16 for 48 Carrot and 16 rotated harvests. The starter clears only the first tile.',
     starter: `use farm::*;
 
 fn main() {
-    change_hat(Hat::Dinosaur);
-    move_dir(Direction::East); // eats the first apple: tail length 1
-    change_hat(Hat::Straw); // cashes out 1² × 1 = 1 Bone
-    println!("bones={}", num_items(Item::Bone));
+    harvest(); // last crop was Grass: 2 + 1 rotation = 3 Carrot
+    println!("carrot={}", num_items(Item::Carrot));
 }
 `,
-    solution: DINO_CRAWL_RUST.replace('TRIAL_APPLES', '8'),
+    solution: ROTATION_RUN_RUST,
     hints: [
-      'While the dinosaur hat is on, `move_dir` cannot leave the field or step on the tail (except its very tip) — and `can_move(dir)` tells you which steps are safe before you take them.',
-      'Loop: ask `locate_apple()` for the apple position, walk to it with a `crawl(tx, ty)` helper, and repeat. Moving off the first apple eats it and spawns the next one. With 24 Cactus you can eat exactly 6 apples.',
-      'In `crawl`, prefer the step that reduces the distance to the apple (horizontal first, then vertical); if it is blocked by the tail, take the other axis. After the loop — or when `locate_apple()` returns `None` — call `change_hat(Hat::Straw)` to bank 36 Bone.',
+      'A tile remembers its previous harvest in `last_crop`. Harvesting a different crop kind on that tile earns the Crop Rotation bonus automatically — no extra call is needed.',
+      'Sweep all 16 tiles with two nested `0..4` loops. Four East moves wrap back to x = 0, then one North move starts the next row.',
+      'Every tile starts with `last_crop` set to Grass, so all 16 Carrot harvests pay 3 Carrot: 16 × 3 = 48 Carrot and 16 rotated harvests.',
     ],
     goals: [
-      'Eat 6 apples to grow the tail to 6 segments',
-      'Cash out with `change_hat(Hat::Straw)` for 36 Bone',
+      'Harvest all 16 rotated Carrots (48 Carrot banked)',
+      'Trigger the rotation bonus on all 16 tiles',
     ],
     spec: {
-      size: 8,
+      size: 4,
       ground: SOIL,
-      unlocks: { dinosaurs: 1 },
-      resources: { cactus: 24 },
+      unlocks: { plant: 1, grass: 1, carrots: 1, rotation: 1 },
+      tiles: ROTATION_TILES_16,
     },
     evaluate: (e) => [
-      statOf(e.state, 'longest_tail') >= 6,
-      itemOf(e.state, 'bone') >= 36 && statOf(e.state, 'bones_earned') >= 36,
+      harvestedOf(e.state, 'carrot') >= 48 && itemOf(e.state, 'carrot') >= 48,
+      statOf(e.state, 'rotated_harvests') >= 16,
     ],
-    gold: 62,
-    silver: 82,
+    gold: 40,
+    silver: 54,
   },
   // 22 ──────────────────────────────────────────────────────────────────────
   {
@@ -1032,44 +1027,52 @@ fn main() {
   },
   // 29 ──────────────────────────────────────────────────────────────────────
   {
-    id: 'apple-baron',
+    id: 'double-rotation',
     league: 4,
-    title: 'Apple Baron',
-    concept: 'long-tail routing',
-    summary: 'Guide a Lv 2 dinosaur through eight apples without trapping it.',
+    title: 'Double Rotation',
+    concept: 'rotation chains',
+    summary: 'Rotate Carrot → Grass on every tile to claim two rounds of bonuses.',
     objective:
-      'Dinosaurs Lv 2 pays 8 Bone per tail segment squared — and charges 8 Cactus for every apple. You hold 64 Cactus, exactly enough for 8 apples. Put on `Hat::Dinosaur`, steer to each apple reported by `locate_apple()` while avoiding your own growing tail, eat 8 apples, then switch to `Hat::Straw` to cash out 8² × 2 = 128 Bone. The starter just eats the starting apple.',
+      'These 16 tiles last grew Grass and now hold ripe Carrots. Crop Rotation Lv 2 adds ceil(base × 20%) = ceil(3 × 0.2) = 1 bonus to each harvest, so each Carrot pays 3 + 1 = 4 Carrot. After harvesting, till every tile back to Grassland, plant Grass, wait with `while !can_harvest() {}` and harvest: each Grass now follows a Carrot, so it pays 3 + 1 = 4 Hay. Bank 64 Carrot and 64 Hay, and reach 32 rotated harvests. The starter only harvests the Carrots.',
     starter: `use farm::*;
 
 fn main() {
-    change_hat(Hat::Dinosaur);
-    move_dir(Direction::East); // eats the starting apple: tail length 1
-    change_hat(Hat::Straw); // 1² × 2 = 2 Bone
-    println!("bones={}", num_items(Item::Bone));
+    for _ in 0..4 {
+        for _ in 0..4 {
+            harvest();
+            move_dir(Direction::East);
+        }
+        move_dir(Direction::North);
+    }
+    println!("carrot={}", num_items(Item::Carrot));
 }
 `,
-    solution: DINO_CRAWL_RUST.replace('TRIAL_APPLES', '10'),
+    solution: DOUBLE_ROTATION_RUST,
     hints: [
-      'Each apple costs 8 Cactus and you have 64: eight apples grow the tail to 8 segments, worth 8² × 2 = 128 Bone when you put the Straw hat back on.',
-      'Use the `crawl(tx, ty)` pattern from Apple Runner: move horizontally toward the apple first, then vertically, checking `can_move(dir)` before each step so you never bite your own tail. If the preferred step is blocked, try the other axis.',
-      'After the eighth apple there is no Cactus left to spawn a ninth, so `locate_apple()` returns `None` and the loop ends. Call `change_hat(Hat::Straw)` to bank 128 Bone.',
+      'Harvest all 16 Carrots first: every tile already has `last_crop` = Grass, so each pays 4 Carrot (16 rotated harvests).',
+      'Carrots need Soil, but Grass needs Grassland. After harvesting a tile, call `till()` to flip Soil back to Grassland, then `plant(Entity::Grass)` and wait with `while !can_harvest() {}` before harvesting.',
+      'The second sweep harvests 16 Grasses that follow Carrots: another 16 rotated harvests, 64 Hay in total, and 32 rotated harvests overall.',
     ],
     goals: [
-      'Eat 8 apples to grow the tail to 8 segments',
-      'Cash out with `change_hat(Hat::Straw)` for 128 Bone',
+      'Harvest all 16 rotated Carrots (64 Carrot banked)',
+      'Replant and harvest Grass on the same tiles (64 Hay banked)',
+      'Reach 32 rotated harvests with `till` and `plant(Entity::Grass)`',
     ],
     spec: {
-      size: 8,
+      size: 4,
       ground: SOIL,
-      unlocks: { dinosaurs: 2 },
-      resources: { cactus: 64 },
+      unlocks: { plant: 1, grass: 2, carrots: 2, rotation: 2 },
+      tiles: ROTATION_TILES_16,
     },
     evaluate: (e) => [
-      statOf(e.state, 'longest_tail') >= 8,
-      itemOf(e.state, 'bone') >= 128 && statOf(e.state, 'bones_earned') >= 128,
+      harvestedOf(e.state, 'carrot') >= 64 && statOf(e.state, 'rotated_harvests') >= 16,
+      harvestedOf(e.state, 'hay') >= 64 && itemOf(e.state, 'hay') >= 64,
+      statOf(e.state, 'rotated_harvests') >= 32 &&
+        /\btill\s*\(/.test(e.src) &&
+        /plant\s*\(\s*Entity::Grass\s*\)/.test(e.src),
     ],
-    gold: 86,
-    silver: 110,
+    gold: 620,
+    silver: 720,
   },
   // 30 ──────────────────────────────────────────────────────────────────────
   {

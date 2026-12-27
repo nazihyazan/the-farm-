@@ -45,7 +45,7 @@ export const API_GROUPS: ApiGroup[] = [
       },
       {
         signature: 'can_move(dir: Direction) -> bool',
-        desc: 'True when this drone could step in that direction. Hedges block movement; while wearing the dinosaur hat, field edges and your own tail also block.',
+        desc: 'True when this drone could step in that direction. Hedges block movement; field edges wrap around.',
         cost: 'sensor',
       },
       {
@@ -83,11 +83,6 @@ export const API_GROUPS: ApiGroup[] = [
         desc: 'Coordinates of the Treasure while a hedge maze is active.',
         cost: 'sensor',
       },
-      {
-        signature: 'locate_apple() -> Option<(u32, u32)>',
-        desc: 'Coordinates of the next apple while wearing the dinosaur hat.',
-        cost: 'sensor',
-      },
     ],
   },
   {
@@ -119,7 +114,7 @@ export const API_GROUPS: ApiGroup[] = [
       },
       {
         signature: 'swap(dir: Direction) -> bool',
-        desc: 'Swap the plants on this tile and the neighbouring tile without moving. Requires Cactus research; never moves hedges, treasure, apples or dinosaur tail segments.',
+        desc: 'Swap the plants on this tile and the neighbouring tile without moving. Requires Cactus research; never moves hedges, treasure or dead pumpkins.',
         cost: 'action',
       },
       {
@@ -138,8 +133,8 @@ export const API_GROUPS: ApiGroup[] = [
   },
   {
     id: 'drones',
-    title: 'Drones & hats',
-    blurb: 'Parallel workers and prehistoric accessories.',
+    title: 'Drones',
+    blurb: 'Parallel workers for bigger harvests.',
     entries: [
       {
         signature: 'spawn_drone(task: fn()) -> bool',
@@ -156,12 +151,6 @@ export const API_GROUPS: ApiGroup[] = [
         signature: 'max_drones() -> u32',
         desc: 'Total drones allowed at the current Megafarm level: 1 (the root drone) at level 0, then 2, 4, 8 and 16. Only the root counts as a worker until Megafarm is researched, so spawn_drone() needs at least Megafarm 1.',
         cost: 'free',
-      },
-      {
-        signature: 'change_hat(hat: Hat) -> bool',
-        desc: 'Hat::Dinosaur puts on the dinosaur hat (needs Dinosaurs research and no active maze). Hat::Straw takes it off and cashes the tail out as length² × level Bone.',
-        cost: 'action',
-        note: 'Wearing the hat turns your drone into a growing tail. Apples cost 4 × level Cactus; eating one adds a tail segment and places a new apple on a free tile. The tail also cashes out automatically when the shift ends.',
       },
     ],
   },
@@ -227,8 +216,6 @@ export const API_TYPES: ApiTypeDef[] = [
       'Cactus',
       'Hedge',
       'Treasure',
-      'Apple',
-      'Dinosaur',
     ],
   },
   {
@@ -242,16 +229,10 @@ export const API_TYPES: ApiTypeDef[] = [
       'Power',
       'Cactus',
       'Gold',
-      'Bone',
       'WeirdSubstance',
       'Water',
       'Fertilizer',
     ],
-  },
-  {
-    name: 'Hat',
-    desc: 'Headgear for change_hat().',
-    variants: ['Straw', 'Dinosaur'],
   },
   {
     name: 'Unlock',
@@ -271,7 +252,7 @@ export const API_TYPES: ApiTypeDef[] = [
       'Cactus',
       'Polyculture',
       'Mazes',
-      'Dinosaurs',
+      'Rotation',
       'Leaderboard',
     ],
   },
@@ -299,7 +280,7 @@ export const FIELD_RULES: { title: string; body: string }[] = [
     body: 'Dose = size × 2^(Mazes level − 1). Treasure pays size × 20 × 2^(Mazes level − 1) Gold. Use Weird Substance on the Treasure to abandon and re-roll the maze. Hedges block movement, and harvesting the chest clears the whole maze.',
   },
   {
-    title: 'Dinosaurs',
-    body: 'Apples cost 4 × level Cactus. Moving onto or off the apple tile eats it, grows the tail by one segment and spawns a new apple on a random free tile. You cannot move into your own tail; edges are walls. change_hat(Hat::Straw) or the shift bell pays tail_len² × level Bone.',
+    title: 'Crop rotation',
+    body: 'Every tile remembers the kind of crop last harvested from it. Harvesting a different crop than that previous harvest adds ceil(base yield × 10% × level) bonus yield. Tilling and clearing keep the remembered crop, so alternating two crops on the same tile claims the bonus every other harvest.',
   },
 ];
