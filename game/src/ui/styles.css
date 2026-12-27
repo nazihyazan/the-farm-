@@ -33,10 +33,11 @@ select { padding: 6px 8px; }
 /* ---- layout ---- */
 .app {
   position: relative; height: 100vh; overflow: hidden;
+  /* A soft slate-to-teal sky: calm enough to work in for a long time. */
   background:
-    radial-gradient(1200px 700px at 70% 40%, #1d2a22 0%, transparent 60%),
-    radial-gradient(900px 600px at 10% 90%, #1b2233 0%, transparent 60%),
-    var(--bg);
+    radial-gradient(1000px 640px at 78% 18%, rgba(120, 170, 150, .16) 0%, transparent 62%),
+    radial-gradient(900px 620px at 8% 92%, rgba(90, 120, 160, .18) 0%, transparent 60%),
+    linear-gradient(170deg, #26364a 0%, #1c2a38 48%, #1b2d2b 100%);
 }
 
 .chip {
@@ -104,7 +105,7 @@ button.run:hover:not(:disabled) { background: #37924f; }
 /* The map itself is the frame: a thin edge, no wood box. Drag to turn it, scroll to zoom. */
 .farm-3d {
   position: relative; width: 100%; height: min(70vh, 720px); border-radius: 16px; overflow: hidden;
-  background: radial-gradient(ellipse at 50% 35%, #2b3d2a, #172216 70%);
+  background: radial-gradient(ellipse at 50% 35%, #4a6b63, #243a36 75%);
   border: 1px solid rgba(233, 196, 106, .45); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 18px 50px rgba(0, 0, 0, .45);
   cursor: grab; touch-action: none;
 }
