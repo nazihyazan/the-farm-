@@ -4,6 +4,7 @@ import { LESSONS } from "../src/lessons/lessons";
 import { funnyFor } from "../src/farm/messages";
 import { EMPTY_STATS, achievements, newlyUnlocked } from "../src/farm/achievements";
 import { wordsIn } from "../src/farm/glossary";
+import { carryFrom, scenarioWithCarry, type CarryState } from "../src/farm/carry";
 import { renderChecks } from "./render";
 
 let failures = 0;
@@ -15,9 +16,12 @@ const check = (name: string, cond: boolean, detail = "") => {
   }
 };
 
+// Lessons are played in order, so a carry lesson starts from the farm the lesson before it finished with.
 console.log("Lesson solutions");
+let carried: CarryState | null = null;
 for (const l of LESSONS) {
-  const r = run(l.solution, l.scenario);
+  const r = run(l.solution, l.carry ? scenarioWithCarry(l.scenario, carried) : l.scenario);
+  if (r.ok && !r.error) carried = carryFrom(r.farm);
   const detail = r.error ? `runtime: ${r.error.message}` : r.diagnostics.map((d) => d.message).join("; ");
   const goalsOk = l.goals.every((g) => g.check(r, l.solution));
   const failed = l.goals.filter((g) => !g.check(r, l.solution)).map((g) => g.text);
@@ -39,6 +43,16 @@ for (const l of LESSONS) {
 }
 
 console.log("Progression locks");
+// The farm each lesson starts from when the lessons are played in order.
+const carriedBefore: (CarryState | null)[] = [];
+{
+  let saved: CarryState | null = null;
+  for (const l of LESSONS) {
+    carriedBefore.push(saved);
+    const r = run(l.solution, l.carry ? scenarioWithCarry(l.scenario, saved) : l.scenario);
+    if (r.ok && !r.error) saved = carryFrom(r.farm);
+  }
+}
 {
   const { FEATURE_UNLOCK_LESSON } = await import("../src/lessons/lessons");
   for (let i = 0; i < LESSONS.length; i++) {
@@ -47,7 +61,7 @@ console.log("Progression locks");
     for (const [f, id] of Object.entries(FEATURE_UNLOCK_LESSON)) {
       if (!done.includes(id)) locks[f] = "locked";
     }
-    const r = run(LESSONS[i].solution, LESSONS[i].scenario, locks as never);
+    const r = run(LESSONS[i].solution, LESSONS[i].carry ? scenarioWithCarry(LESSONS[i].scenario, carriedBefore[i] ?? null) : LESSONS[i].scenario, locks as never);
     check(`${LESSONS[i].id}: solution works with the locks at its position`, r.ok && !r.error, JSON.stringify(r.diagnostics));
   }
 }

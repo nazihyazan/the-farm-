@@ -10,6 +10,7 @@ import { Editor } from "./Editor";
 import { FarmCanvas } from "./FarmCanvas";
 import { DEFAULT_FLIGHT, clampFlight, type FlightSettings } from "../render/choreo";
 import { sfx, isMuted, setMuted } from "./sound";
+import { CARRY_KEY, carryFrom, scenarioWithCarry, type CarryState } from "../farm/carry";
 
 const CODE_KEY = "rustfarm-code-v1";
 const DONE_KEY = "rustfarm-done-v1";
@@ -124,7 +125,8 @@ export function App() {
   // `withSound` is true for a deliberate Run, so a mistake beeps once.
   const runCode = (withSound: boolean) => {
     // Screenshot mode shows the finished solution, so no feature is locked.
-    const r = run(code, lesson.scenario, SHOT_LESSON ? {} : locks);
+    const base = lesson.carry ? scenarioWithCarry(lesson.scenario, load<CarryState | null>(CARRY_KEY, null)) : lesson.scenario;
+    const r = run(code, base, SHOT_LESSON ? {} : locks);
     setRan({ lessonId: lesson.id, code, run: r });
     if (withSound) {
       setStats((prev) => {
@@ -237,6 +239,8 @@ export function App() {
       const next = [...done, lesson.id];
       setDone(next);
       localStorage.setItem(DONE_KEY, JSON.stringify(next));
+      // The next carry lesson starts from the farm this one finished with.
+      if (verified) localStorage.setItem(CARRY_KEY, JSON.stringify(carryFrom(verified.farm)));
       setStats((prev) => {
         const updated = { ...prev, lessonsDone: next.length, lessonsTotal: LESSONS.length };
         localStorage.setItem(STATS_KEY, JSON.stringify(updated));

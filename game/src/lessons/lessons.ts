@@ -19,6 +19,8 @@ export interface Lesson {
   solution: string;
   scenario: Scenario;
   goals: Goal[];
+  /** Start from the farm the previous finished lesson left behind, not from `scenario`. */
+  carry?: boolean;
 }
 
 const ok = (r: RunResult) => r.ok && !r.error;
@@ -246,6 +248,39 @@ export const LESSONS: Lesson[] = [
     goals: [
       { text: "The carrot was harvested", check: (r) => ok(r) && r.frames.at(-1)?.harvested === 1 },
       { text: "The tag showed ready = true at the harvest", check: (r) => r.frames.some((f) => f.action.startsWith("harvest") && f.vars.some((v) => v.name === "ready" && v.text === "true")) },
+    ],
+  },
+  {
+    id: "plant-the-trip",
+    chapter: "Level 1 · First steps",
+    title: "Plant on the Way",
+    concept: "Actions happen in order, and the drone's place changes with each move",
+    brief:
+      "Plant a carrot, move East, plant another, move East, plant a third. Leave the drone on the last tile. The next lesson picks up from here.",
+    starter: `fn main() {\n    // plant, move East, plant, move East, plant\n}\n`,
+    hint: "Each plant(Entity::Carrot); plants on the tile under the drone. move_dir(Direction::East); moves one tile.",
+    solution: `fn main() {\n    plant(Entity::Carrot);\n    move_dir(Direction::East);\n    plant(Entity::Carrot);\n    move_dir(Direction::East);\n    plant(Entity::Carrot);\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      { text: "Carrots at x = 0, 1 and 2 in row 0", check: (r) => ok(r) && [0, 1, 2].every((x) => r.farm.cropAt(x, 0)?.kind === "Carrot") },
+      { text: "The drone ends on x = 2", check: (r) => ok(r) && r.farm.posX() === 2 },
+    ],
+  },
+  {
+    id: "carry-the-trip",
+    chapter: "Level 1 · First steps",
+    title: "Carry the Trip",
+    concept: "A saved farm carries on: the crops keep growing while you wait",
+    brief:
+      "You start where the last lesson stopped, with three carrots still growing. wait() until they are ripe, then harvest, walk West, and harvest again. Finish back on the first tile, with all three picked.",
+    carry: true,
+    starter: `fn main() {\n    // wait until ripe, then harvest, move West, harvest, move West, harvest\n}\n`,
+    hint: "A carrot is ripe after a few ticks. Each wait(); is one tick. Check the tag: the crops only grow while time passes.",
+    solution: `fn main() {\n    wait();\n    wait();\n    harvest();\n    move_dir(Direction::West);\n    harvest();\n    move_dir(Direction::West);\n    harvest();\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      { text: "All three carrots are picked", check: (r) => ok(r) && r.farm.harvested === 3 },
+      { text: "The drone is back on x = 0", check: (r) => ok(r) && r.farm.posX() === 0 },
     ],
   },
   {
