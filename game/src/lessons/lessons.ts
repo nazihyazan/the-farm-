@@ -299,6 +299,23 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: "shadow-trap",
+    chapter: "Level 2 · Loops and choices",
+    title: "The Shadow Trap",
+    concept: "A let inside { } makes a new name that hides the old one until the brace closes",
+    brief:
+      "The counter ends at 0, not 2. Run it, then open Replay and press Step. Inside the if, let steps makes a second steps that disappears at the closing brace. Change it to steps += 1; so both moves count. The tag should end on steps = 2.",
+    starter: `fn main() {\n    let mut steps = 0;\n    move_dir(Direction::East);\n    if true {\n        let steps = steps + 1;\n    }\n    move_dir(Direction::East);\n    wait();\n}\n`,
+    hint: "Inside the braces, the let makes a new steps. Use steps += 1; instead, with no let. Then the change stays after the }.",
+    solution: `fn main() {\n    let mut steps = 0;\n    move_dir(Direction::East);\n    if true {\n        steps += 1;\n    }\n    move_dir(Direction::East);\n    steps += 1;\n    wait();\n}\n`,
+    scenario: { ...FIELD, ground: [soilRow(4)] },
+    goals: [
+      { text: "The drone moved two tiles East", check: (r) => ok(r) && r.farm.posX() === 2 },
+      { text: "The tag ends on steps = 2", check: (r) => varText(r, "steps") === "2" },
+      { text: "No second let steps inside the braces", check: (_r, s) => !/let\s+steps\s*=\s*steps/.test(s) },
+    ],
+  },
+  {
     id: "while-walk",
     chapter: "Level 2 · Loops & decisions",
     title: "Walk to the Fence",
