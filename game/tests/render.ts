@@ -7,7 +7,7 @@ import { leafGeometry, leafPoints, mergeInto, parametricGeometry } from "../src/
 import { makeMaterials, sharedMaterials, PALETTES } from "../src/render/materials";
 import { makeTerrain } from "../src/render/ground";
 import { buildPlant, updatePlant, disposePlant } from "../src/render/plants";
-import { buildDrone, buildBlenderDrone, spinRotors, updateLeds } from "../src/render/drone";
+import { buildDrone, spinRotors, updateLeds } from "../src/render/drone";
 import { DroneDirector } from "../src/render/choreo";
 import { Particles } from "../src/render/particles";
 import { buildNature, updateGrass, addWind, type WindUniforms } from "../src/render/nature";
@@ -115,31 +115,6 @@ export function renderChecks(check: Check) {
 
   console.log("Drone");
   {
-    // The Blender drone: a model with Prop_, Led, Gimbal, Lens and StatusRing parts.
-    const model = new THREE.Group();
-    const ledMat = () => new THREE.MeshStandardMaterial({ color: 0x2bff6a, emissive: 0x2bff6a });
-    for (let i = 0; i < 4; i++) {
-      const hub = new THREE.Object3D();
-      hub.name = `Prop_${i}`;
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 8), new THREE.MeshStandardMaterial());
-      disc.name = `Disc${i}`;
-      hub.add(disc);
-      const led = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), ledMat());
-      led.name = `Led${i}`;
-      model.add(hub, led);
-    }
-    for (const name of ["Gimbal", "Lens", "StatusRing"]) {
-      const part = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), new THREE.MeshStandardMaterial());
-      part.name = name;
-      part.position.set(0, -0.1, 0.2);
-      model.add(part);
-    }
-    const blender = buildBlenderDrone(model);
-    check("blender drone finds four props", blender.rotors.length === 4);
-    check("blender drone finds its lights", blender.leds.length === 5, `${blender.leds.length}`);
-    check("blender gimbal holds the lens", blender.gimbal.children.length >= 3, `${blender.gimbal.children.length}`);
-    spinRotors(blender, 30, 1 / 60);
-    check("blender props spin", blender.rotors.every((r) => Math.abs(r.hub.rotation.y) > 0));
     const drone = buildDrone();
     check("drone has four rotors", drone.rotors.length === 4);
     check("drone has navigation and camera lights", drone.leds.length >= 4);

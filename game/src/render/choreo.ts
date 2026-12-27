@@ -37,17 +37,56 @@ export interface DirectorInput {
   /** Converts board coordinates to world coordinates. */
   toWorld: (x: number, y: number) => { x: number; z: number };
   cruiseHeight: number;
+  /** Player's flight settings. When missing, only cruiseHeight is used. */
+  flight?: FlightSettings;
+}
+
+/** How the player wants the drone to fly. Saved in settings and applied live. */
+export interface FlightSettings {
+  /** Cruise height above the tiles (world units). */
+  height: number;
+  /** How far the drone leans into a move and a turn: 0 is level, 2 is a strong lean. */
+  tilt: number;
+  /** Response: 0.5 is floaty and slow to react, 2 is snappy. */
+  smooth: number;
+  /** When on, the camera follows the drone instead of staying on the board. */
+  follow: boolean;
+}
+
+export const DEFAULT_FLIGHT: FlightSettings = { height: 1.05, tilt: 1, smooth: 1, follow: false };
+
+/** Keeps saved settings inside the ranges the sliders allow. */
+export function clampFlight(f: Partial<FlightSettings>): FlightSettings {
+  return {
+    height: clamp(f.height ?? DEFAULT_FLIGHT.height, 0.7, 2),
+    tilt: clamp(f.tilt ?? DEFAULT_FLIGHT.tilt, 0, 2),
+    smooth: clamp(f.smooth ?? DEFAULT_FLIGHT.smooth, 0.5, 2),
+    follow: !!(f.follow ?? DEFAULT_FLIGHT.follow),
+  };
 }
 
 export class DroneDirector {
-  private readonly yawSpring = new Spring(0, 70, 0.32);
-  private readonly pitchSpring = new Spring(0, 90, 0.45);
-  private readonly rollSpring = new Spring(0, 90, 0.4);
-  private readonly gimbalSpring = new Spring(0.2, 60, 0.75);
+  private yawSpring = new Spring(0, 70, 0.32);
+  private pitchSpring = new Spring(0, 90, 0.45);
+  private rollSpring = new Spring(0, 90, 0.4);
+  private gimbalSpring = new Spring(0.2, 60, 0.75);
   private heading = 0;
+  private smoothness = 1;
+
+  /** Rebuilds the springs when the response setting changes, keeping their position. */
+  private applySmooth(s: number) {
+    if (s === this.smoothness) return;
+    this.smoothness = s;
+    this.yawSpring = new Spring(this.yawSpring.x, 70 * s, 0.32);
+    this.pitchSpring = new Spring(this.pitchSpring.x, 90 * s, 0.45);
+    this.rollSpring = new Spring(this.rollSpring.x, 90 * s, 0.4);
+  }
 
   update(input: DirectorInput): DronePose {
-    const { frames, frameIndex, changedAt, frameMs, now, dt, toWorld, cruiseHeight } = input;
+    const { frames, frameIndex, changedAt, frameMs, now, dt, toWorld } = input;
+    const flight = clampFlight(input.flight ?? { height: input.cruiseHeight });
+    const cruiseHeight = flight.height;
+    this.applySmooth(flight.smooth);
     const frame = frames[frameIndex];
     if (!frame) return this.idle(cruiseHeight, now, dt);
     const prev = frames[Math.max(0, frameIndex - 1)] ?? frame;
@@ -80,11 +119,11 @@ export class DroneDirector {
 
     // Pitch: nose down while speeding up, nose up while braking.
     const pitchTarget = glide ? 0.06 : 0;
-    const pitch = this.pitchSpring.step(pitchTarget + (working ? 0.04 : 0), dt);
+    const pitch = this.pitchSpring.step((pitchTarget + (working ? 0.04 : 0)) * flight.tilt, dt);
 
     // Roll: bank into a turn, and roll slightly during a mowing pass.
     const sweepAmt = mowing ? Math.sin(t * Math.PI * 4) * 0.12 : tilling ? Math.sin(t * Math.PI * 4) * 0.06 : 0;
-    const rollTarget = clamp(-yawRate * 0.02, -0.22, 0.22) + sweepAmt * 0.6;
+    const rollTarget = (clamp(-yawRate * 0.02, -0.22, 0.22) + sweepAmt * 0.6) * flight.tilt;
     const roll = this.rollSpring.step(rollTarget, dt);
 
     // Work: how far the drone drops toward the crop, eased in and out.

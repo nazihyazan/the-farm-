@@ -8,9 +8,8 @@ import { approach, clamp, easeOutBack } from "../render/anim";
 import { PALETTES, sharedMaterials, type FarmMaterials, type Palette } from "../render/materials";
 import { buildPlant, disposePlant, updatePlant, type PlantRig } from "../render/plants";
 import { buildNature, updateGrass, type Nature, type WindUniforms } from "../render/nature";
-import { buildBlenderDrone, buildDrone, spinRotors, updateLeds, type DroneRig } from "../render/drone";
-import { loadFarmModels, type FarmModels } from "./models";
-import { DroneDirector } from "../render/choreo";
+import { buildDrone, spinRotors, updateLeds, type DroneRig } from "../render/drone";
+import { DEFAULT_FLIGHT, DroneDirector, type FlightSettings } from "../render/choreo";
 import { Particles, createPlusSprite, type ParticleKind } from "../render/particles";
 import { buildEnvironment, exposureFor, type Environment } from "../render/environment";
 import { softDotTexture } from "../render/textures";
@@ -44,24 +43,11 @@ interface Props {
   fast?: boolean;
   /** The named values the code holds at this step, shown in the tag beside the drone. */
   vars?: ScopeVar[];
+  /** How the drone flies: height, tilt, response, and whether the camera follows it. */
+  flight?: FlightSettings;
 }
 
 type Kind = Crop["kind"];
-
-/** The Blender models, loaded once for the whole session. Null means the simple shapes are used. */
-let FARM_MODELS: FarmModels | null = null;
-let MODEL_LOAD: Promise<void> | null = null;
-
-function loadModelsOnce(): Promise<void> {
-  if (!MODEL_LOAD) {
-    MODEL_LOAD = loadFarmModels()
-      .then((m) => {
-        FARM_MODELS = m;
-      })
-      .catch((err) => console.warn("farm models did not load, using simple shapes", err));
-  }
-  return MODEL_LOAD;
-}
 
 interface CropView {
   kind: Kind;
@@ -140,15 +126,15 @@ const worldZ = (y: number, h: number) => y - (h - 1) / 2;
  * the director flies from frame to frame. Motion comes from springs, keyframes
  * and noise, so it modulates instead of moving on one fixed beat.
  */
-export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats, season = "summer", fast = false, vars = [] }: Props) {
+export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble, hats, season = "summer", fast = false, vars = [], flight = DEFAULT_FLIGHT }: Props) {
   const mount = useRef<HTMLDivElement>(null);
   const bubbleEl = useRef<HTMLDivElement>(null);
   const tagEl = useRef<HTMLDivElement>(null);
-  const latest = useRef({ width, height, frames, frameIndex, frameMs, hats, season, fast });
-  latest.current = { width, height, frames, frameIndex, frameMs, hats, season, fast };
+  const latest = useRef({ width, height, frames, frameIndex, frameMs, hats, season, fast, flight });
+  latest.current = { width, height, frames, frameIndex, frameMs, hats, season, fast, flight };
   const world = useRef<World | null>(null);
 
-  // Mount the 3D world once. The Blender models load first; if they fail, the simple shapes are used.
+  // Mount the 3D world once.
   useEffect(() => {
     const el = mount.current!;
     let alive = true;
@@ -158,7 +144,7 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
 
     const start = () => {
       if (!alive) return;
-      const w = createWorld(FARM_MODELS);
+      const w = createWorld();
       created = w;
       world.current = w;
       el.appendChild(w.renderer.domElement);
@@ -216,9 +202,7 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
       raf = requestAnimationFrame(loop);
     };
 
-    loadModelsOnce().then(() => {
-      if (alive) start();
-    });
+    start();
 
     return () => {
       alive = false;
@@ -283,7 +267,7 @@ function VarTag({ vars, tagRef }: { vars: ScopeVar[]; tagRef: RefObject<HTMLDivE
 // Scene construction
 // ---------------------------------------------------------------------------
 
-function createWorld(models: FarmModels | null): World {
+function createWorld(): World {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0x000000, 0);
@@ -308,7 +292,7 @@ function createWorld(models: FarmModels | null): World {
   controls.target.set(0, 0, 0);
 
   const wind: WindUniforms = { uTime: { value: 0 }, uWind: { value: 1 } };
-  const drone = models ? buildBlenderDrone(models.drone) : buildDrone();
+  const drone = buildDrone();
   scene.add(drone.root);
 
   const shadowBlob = new THREE.Mesh(
@@ -479,6 +463,7 @@ interface Live {
   frameMs: number;
   season: Season;
   fast: boolean;
+  flight: FlightSettings;
 }
 
 function syncBoard(w: World, s: Live, now: number) {
@@ -624,6 +609,7 @@ function updateDrone(w: World, s: Live, now: number, dt: number) {
     dt,
     toWorld: (x, y) => ({ x: worldX(x, s.width), z: worldZ(y, s.height) }),
     cruiseHeight: CRUISE,
+    flight: s.flight,
   });
 
   const drone = w.drone.root;
@@ -651,8 +637,10 @@ function updateDrone(w: World, s: Live, now: number, dt: number) {
   w.markers.update(dt, now / 1000);
 
   // Camera: lean a little toward the drone, and narrow the view for a moment on a harvest.
-  tmpDesired.set(pose.x * 0.25, 0, pose.z * 0.25);
-  w.controls.target.lerp(tmpDesired, 1 - Math.exp(-dt * 2));
+  // Follow mode keeps the drone in the middle of the view; otherwise the view leans a little toward it.
+  const follow = s.flight.follow;
+  tmpDesired.set(pose.x * (follow ? 1 : 0.25), follow ? pose.y * 0.5 : 0, pose.z * (follow ? 1 : 0.25));
+  w.controls.target.lerp(tmpDesired, 1 - Math.exp(-dt * (follow ? 4 : 2)));
   const harvesting = frame.action.startsWith("harvest") && s.frameIndex > 0;
   w.harvestPulse = approach(w.harvestPulse, harvesting ? 1 : 0, 5, dt);
   w.fov = approach(w.fov, 34 - 2.5 * w.harvestPulse, 6, dt);

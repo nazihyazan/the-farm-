@@ -8,6 +8,7 @@ import { wordsIn } from "../farm/glossary";
 import type { Frame, Season } from "../farm/world";
 import { Editor } from "./Editor";
 import { FarmCanvas } from "./FarmCanvas";
+import { DEFAULT_FLIGHT, clampFlight, type FlightSettings } from "../render/choreo";
 import { sfx, isMuted, setMuted } from "./sound";
 
 const CODE_KEY = "rustfarm-code-v1";
@@ -15,6 +16,7 @@ const DONE_KEY = "rustfarm-done-v1";
 const HATS_KEY = "rustfarm-hats-v1";
 const STATS_KEY = "rustfarm-stats-v1";
 const FAST_KEY = "rustfarm-fast-v1";
+const FLIGHT_KEY = "rustfarm-flight-v1";
 const TOAST_MS = 3200;
 
 interface Toast {
@@ -81,6 +83,14 @@ export function App() {
   const [stats, setStats] = useState<PlayStats>(() => ({ ...EMPTY_STATS, ...load<Partial<PlayStats>>(STATS_KEY, {}) }));
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [fast, setFast] = useState<boolean>(() => localStorage.getItem(FAST_KEY) === "on");
+  const [flight, setFlightState] = useState<FlightSettings>(() => clampFlight(load<Partial<FlightSettings>>(FLIGHT_KEY, {})));
+  const setFlight = (patch: Partial<FlightSettings>) => {
+    setFlightState((prev) => {
+      const next = clampFlight({ ...prev, ...patch });
+      localStorage.setItem(FLIGHT_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
 
   const code = codes[lesson.id] ?? (SHOT_LESSON ? lesson.solution : lesson.starter);
   const season: Season = (SHOT_SEASON ?? lesson.scenario.season ?? "summer") as Season;
@@ -323,6 +333,7 @@ export function App() {
                 season={season}
                 fast={fast}
                 vars={frames[frameIndex]?.vars ?? []}
+                flight={flight}
               />
             </div>
           </div>
@@ -528,6 +539,30 @@ export function App() {
                 />
                 Fast graphics (for slower computers)
               </label>
+              <div className="flight-panel">
+                <div className="flight-title">Drone flight</div>
+                <label className="setting flight-row">
+                  <span>Height · {flight.height.toFixed(2)}</span>
+                  <input type="range" min={0.7} max={2} step={0.05} value={flight.height}
+                    onChange={(e) => setFlight({ height: Number(e.target.value) })} />
+                </label>
+                <label className="setting flight-row">
+                  <span>Tilt · {flight.tilt.toFixed(2)}</span>
+                  <input type="range" min={0} max={2} step={0.05} value={flight.tilt}
+                    onChange={(e) => setFlight({ tilt: Number(e.target.value) })} />
+                </label>
+                <label className="setting flight-row">
+                  <span>Smoothness · {flight.smooth.toFixed(2)}</span>
+                  <input type="range" min={0.5} max={2} step={0.05} value={flight.smooth}
+                    onChange={(e) => setFlight({ smooth: Number(e.target.value) })} />
+                </label>
+                <label className="setting">
+                  <input type="checkbox" checked={flight.follow}
+                    onChange={(e) => setFlight({ follow: e.target.checked })} />
+                  Camera follows the drone
+                </label>
+                <button type="button" className="ghost" onClick={() => setFlight({ ...DEFAULT_FLIGHT })}>Reset flight</button>
+              </div>
               <div className="muted">Shortcuts: Ctrl+Enter run · Alt+← / Alt+→ previous or next lesson · Esc close panel</div>
             </div>
           )}

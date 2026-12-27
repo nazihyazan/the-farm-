@@ -36,7 +36,7 @@ export interface DroneRig {
   owned: { dispose(): void }[];
 }
 
-/** A tapered arm, along -z from the centre. */
+/** A tapered carbon arm with rounded edges, along -z from the centre. */
 function armGeometry(length: number): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   shape.moveTo(-0.035, 0);
@@ -44,9 +44,17 @@ function armGeometry(length: number): THREE.BufferGeometry {
   shape.lineTo(0.022, length);
   shape.lineTo(-0.022, length);
   shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.016, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 2, curveSegments: 1 });
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.016,
+    bevelEnabled: true,
+    bevelSize: 0.005,
+    bevelThickness: 0.005,
+    bevelSegments: 4,
+    curveSegments: 4,
+  });
   geo.translate(0, 0, -0.008);
   geo.rotateX(-Math.PI / 2);
+  geo.computeVertexNormals();
   return geo;
 }
 
@@ -70,11 +78,34 @@ function plateGeometry(w: number, d: number, r: number): THREE.BufferGeometry {
   return geo;
 }
 
-/** Two blades of a prop, lying flat, as one geometry. */
+/**
+ * Two propeller blades as one geometry. Each blade is thick, with rounded edges,
+ * and twisted along its length the way a real prop is, so it catches the light
+ * differently from root to tip.
+ */
 function propGeometry(): THREE.BufferGeometry {
   const pts = leafPoints(0.112, 0.011, { tipPower: 0.6 }).map((p) => new THREE.Vector2(p.x, p.y));
-  const blade = new THREE.ShapeGeometry(new THREE.Shape(pts), 1);
+  const shape = new THREE.Shape(pts);
+  const blade = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.0035,
+    bevelEnabled: true,
+    bevelSize: 0.0015,
+    bevelThickness: 0.0015,
+    bevelSegments: 2,
+    curveSegments: 8,
+  });
+  blade.translate(0, 0, -0.00175);
+  const pos = blade.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    // Twist: the pitch grows toward the root, so each blade is wound like a real prop.
+    const twist = 0.4 * (1 - clamp(x / 0.112, 0, 1));
+    pos.setXYZ(i, x, y * Math.cos(twist) - z * Math.sin(twist), y * Math.sin(twist) + z * Math.cos(twist));
+  }
   blade.rotateX(-Math.PI / 2);
+  blade.computeVertexNormals();
   const other = blade.clone().rotateY(Math.PI);
   const merged = mergeInto([{ geo: blade }, { geo: other }]);
   blade.dispose();
@@ -82,56 +113,67 @@ function propGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
-/** A motor bell: a short lathe with a flared base. */
+/** A motor bell: a smooth lathe with a flared base and a rounded top. */
 function motorGeometry(): THREE.BufferGeometry {
   const profile: [number, number][] = [
     [0, 0.0],
     [0.034, 0.0],
-    [0.042, 0.008],
+    [0.039, 0.002],
+    [0.043, 0.008],
+    [0.045, 0.018],
     [0.045, 0.03],
-    [0.041, 0.05],
-    [0.03, 0.062],
-    [0.0, 0.066],
+    [0.043, 0.042],
+    [0.039, 0.054],
+    [0.032, 0.062],
+    [0.022, 0.066],
+    [0.0, 0.068],
   ];
-  return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 28);
+  return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 56);
 }
 
-/** The white canopy: a dome, stretched a little along the nose. */
+/** The white canopy: a smooth dome, stretched a little along the nose. */
 function canopyGeometry(): THREE.BufferGeometry {
   const profile: [number, number][] = [
     [0.0, 0.0],
     [0.1, 0.0],
-    [0.128, 0.018],
-    [0.148, 0.05],
-    [0.152, 0.08],
-    [0.138, 0.104],
-    [0.1, 0.12],
-    [0.05, 0.128],
-    [0.0, 0.13],
+    [0.116, 0.006],
+    [0.13, 0.02],
+    [0.142, 0.038],
+    [0.15, 0.058],
+    [0.153, 0.08],
+    [0.147, 0.1],
+    [0.13, 0.115],
+    [0.105, 0.124],
+    [0.07, 0.13],
+    [0.035, 0.132],
+    [0.0, 0.133],
   ];
-  const geo = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 36);
+  const geo = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 72);
   geo.scale(1.12, 1, 0.95);
+  geo.computeVertexNormals();
   return geo;
 }
 
-/** Landing gear: two skids and four legs, as one geometry. */
+/** Landing gear: two curved skids with rounded tubes, and four legs, as one geometry. */
 function gearGeometry(): THREE.BufferGeometry {
   const parts: { geo: THREE.BufferGeometry }[] = [];
   for (const side of [-1, 1]) {
     const x = side * 0.115;
     const skid = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(x, -0.13, -0.15),
-      new THREE.Vector3(x, -0.135, 0),
-      new THREE.Vector3(x, -0.13, 0.15),
+      new THREE.Vector3(x, -0.128, -0.16),
+      new THREE.Vector3(x, -0.134, -0.08),
+      new THREE.Vector3(x, -0.136, 0),
+      new THREE.Vector3(x, -0.134, 0.08),
+      new THREE.Vector3(x, -0.128, 0.16),
     ]);
-    parts.push({ geo: new THREE.TubeGeometry(skid, 12, 0.0065, 6, false) });
+    parts.push({ geo: new THREE.TubeGeometry(skid, 48, 0.0068, 14, false) });
     for (const z of [-0.09, 0.09]) {
       const leg = new THREE.CatmullRomCurve3([
         new THREE.Vector3(x, 0.02, z),
         new THREE.Vector3(x * 1.05, -0.06, z),
         new THREE.Vector3(x, -0.125, z),
       ]);
-      parts.push({ geo: new THREE.TubeGeometry(leg, 8, 0.0055, 6, false) });
+      parts.push({ geo: new THREE.TubeGeometry(leg, 24, 0.0056, 12, false) });
     }
   }
   const merged = mergeInto(parts);
@@ -140,89 +182,6 @@ function gearGeometry(): THREE.BufferGeometry {
 }
 
 /** Builds the drone at its rest position. It owns its textures, so a season change never touches it. */
-/**
- * The drone from the Blender model (models/build_models.py). The model already
- * has its frame, motors, canopy and lights; this only wires up the parts the
- * game animates: the props (Prop_0..3), the status lights, and the camera
- * gimbal. Shared model assets are never disposed here, because the model cache
- * owns them.
- */
-export function buildBlenderDrone(model: THREE.Object3D): DroneRig {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  const hatAnchor = new THREE.Group();
-  hatAnchor.position.set(0, 0.13, 0);
-  body.add(hatAnchor);
-
-  // The exported model has its propellers standing up like a wall. Rotating it a
-  // quarter turn about X lays the rotor discs flat, so the drone flies level.
-  const copy = model.clone(true);
-  copy.rotation.x = Math.PI / 2;
-  body.add(copy);
-  copy.updateMatrixWorld(true);
-
-  const gimbal = new THREE.Group();
-  body.add(gimbal);
-  const gimbalNode = copy.getObjectByName("Gimbal");
-  if (gimbalNode) gimbal.position.setFromMatrixPosition(gimbalNode.matrixWorld);
-  for (const name of ["Gimbal", "Lens", "StatusRing"]) {
-    const part = copy.getObjectByName(name);
-    if (part) gimbal.attach(part);
-  }
-
-  const rotors: Rotor[] = [];
-  const leds: Led[] = [];
-  const props: THREE.Object3D[] = [];
-  copy.traverse((o) => {
-    if (o instanceof THREE.Mesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    }
-    if (o.name.startsWith("Prop_")) props.push(o);
-  });
-  props.sort((a, b) => a.name.localeCompare(b.name));
-  // Each prop turns about the drone's vertical axis: an outer group keeps the
-  // model's frame (a quarter turn so the local Y points up), and an inner group
-  // spins. The blades stay where the model put them.
-  props.forEach((prop, i) => {
-    const outer = new THREE.Group();
-    outer.position.copy(prop.position);
-    outer.rotation.x = Math.PI / 2;
-    const spin = new THREE.Group();
-    prop.position.set(0, 0, 0);
-    prop.parent?.add(outer);
-    outer.add(spin);
-    spin.add(prop);
-    const hub = spin;
-    // Each prop's disc is its blur: it is transparent so it can fade in at speed.
-    const discs: THREE.Mesh[] = [];
-    hub.traverse((o) => {
-      if (o instanceof THREE.Mesh && o.name.startsWith("Disc")) discs.push(o);
-    });
-    const blur = discs[0];
-    if (!blur) return;
-    const blurMat = blur.material as THREE.Material;
-    blurMat.transparent = true;
-    blurMat.opacity = 0;
-    blurMat.depthWrite = false;
-    rotors.push({ hub, dir: i % 2 === 0 ? 1 : -1, angle: i * 0.7, blur, blurMat });
-  });
-
-  // Scan the body, not the copy: the gimbal parts were moved under the gimbal above.
-  body.traverse((o) => {
-    if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
-    if (o.name.startsWith("Led")) {
-      const n = Number(o.name.slice(3));
-      leds.push({ mat: o.material, colour: o.material.color.getHex(), role: n < 2 ? "nav" : "rear" });
-    } else if (o.name === "StatusRing") {
-      leds.push({ mat: o.material, colour: o.material.color.getHex(), role: "rear" });
-    }
-  });
-
-  return { root, gimbal, rotors, leds, hatAnchor, owned: [] };
-}
-
 export function buildDrone(): DroneRig {
   const owned: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T): T => {

@@ -344,3 +344,9 @@ button:active:not(:disabled) {
   0% { background: rgba(255, 230, 120, .55); transform: scale(1.04); }
   100% { background: rgba(255, 255, 255, .06); transform: scale(1); }
 }
+
+/* Drone flight controls in Settings */
+.flight-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.06); }
+.flight-title { font-weight: 700; }
+.flight-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.flight-row input[type="range"] { width: 100%; }
