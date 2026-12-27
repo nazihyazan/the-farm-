@@ -29,16 +29,28 @@ const FEATURE_NAMES: Record<Feature, string> = { loops: "loops", conditions: "if
 
 type PanelId = "lessons" | "hint" | "solution" | "goals" | "replay" | "hats" | "trophies" | "settings";
 
-const DOCK: { id: PanelId; icon: string; label: string }[] = [
-  { id: "lessons", icon: "📜", label: "Lessons" },
-  { id: "hint", icon: "💡", label: "Hint" },
-  { id: "solution", icon: "📖", label: "Solution" },
-  { id: "goals", icon: "🎯", label: "Goals" },
-  { id: "replay", icon: "▶", label: "Replay" },
-  { id: "hats", icon: "🎩", label: "Hats" },
-  { id: "trophies", icon: "🏆", label: "Trophies" },
-  { id: "settings", icon: "⚙", label: "Settings" },
+const DOCK: { id: PanelId; label: string }[] = [
+  { id: "lessons", label: "Lessons" },
+  { id: "hint", label: "Hint" },
+  { id: "solution", label: "Solution" },
+  { id: "goals", label: "Goals" },
+  { id: "replay", label: "Replay" },
+  { id: "hats", label: "Hats" },
+  { id: "trophies", label: "Trophies" },
+  { id: "settings", label: "Settings" },
 ];
+
+/** Simple line icons for the dock, drawn in the button's text colour. */
+const DOCK_ICON: Record<PanelId, string> = {
+  lessons: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z M5 17a3 3 0 0 1 3-3h11",
+  hint: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
+  solution: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M8 12.5l2.5 2.5L16 9.5",
+  goals: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z",
+  replay: "M8 5v14l11-7z",
+  hats: "M3 16h18 M6 16c0-4 2.6-7 6-7s6 3 6 7 M9 9V6h6v3",
+  trophies: "M8 4h8v5a4 4 0 0 1-8 0V4z M8 6H5a3 3 0 0 0 3 4 M16 6h3a3 3 0 0 1-3 4 M12 13v4 M8 20h8 M9 17h6",
+  settings: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1L7 17 M17 7l2.1-2.1",
+};
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -364,7 +376,7 @@ export function App() {
             disabled={d.id === "replay" && frames.length < 2}
             title={d.label}
           >
-            <span className="icon">{d.icon}</span>
+            <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={DOCK_ICON[d.id]} /></svg>
             <span className="label">{d.label}</span>
           </button>
         ))}

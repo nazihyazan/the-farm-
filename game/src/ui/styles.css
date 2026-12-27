@@ -142,20 +142,26 @@ button.run:hover:not(:disabled) { background: #37924f; }
 @keyframes pop { from { transform: translate(-50%, 20px) scale(.7); opacity: 0; } to { transform: translate(-50%, 0) scale(1); opacity: 1; } }
 
 /* ---- dock: the menu of buttons ---- */
+/* Calm and low-contrast: a dark slate bar, soft grey labels, one muted mint accent. */
 .dock {
-  position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 20;
-  display: flex; gap: 6px; padding: 8px 10px; border-radius: 22px;
-  background: rgba(14, 19, 27, .86); border: 1px solid #2c3848;
-  box-shadow: 0 16px 40px rgba(0,0,0,.5); backdrop-filter: blur(10px);
+  position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 20;
+  display: flex; gap: 4px; padding: 6px 8px; border-radius: 18px;
+  background: rgba(24, 31, 41, .9); border: 1px solid rgba(255, 255, 255, .07);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35); backdrop-filter: blur(8px);
 }
 .dock-btn {
-  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 74px;
-  padding: 8px 10px; border-radius: 14px; background: transparent; border: 1px solid transparent;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 70px;
+  padding: 8px 10px 7px; border-radius: 12px; background: transparent; border: 0;
+  color: #9aa8ba; cursor: pointer; transition: background .15s, color .15s, transform .15s;
 }
-.dock-btn:hover:not(:disabled) { background: rgba(255,255,255,.06); transform: translateY(-4px); }
-.dock-btn.active { background: rgba(255,194,71,.14); border-color: rgba(255,194,71,.5); }
-.dock-btn .icon { font-size: 20px; line-height: 1.2; }
-.dock-btn .label { font-size: 11px; color: var(--muted); }
+.dock-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .05); color: #dfe7f1; transform: translateY(-2px); }
+.dock-btn:disabled { opacity: .38; cursor: default; }
+.dock-btn.active { background: rgba(132, 206, 190, .12); color: #a9e3d4; }
+.dock-btn .icon {
+  width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.dock-btn .label { font-size: 11px; letter-spacing: .02em; color: inherit; opacity: .9; }
 
 /* ---- panels that spread out of the dock ---- */
 .panel {
