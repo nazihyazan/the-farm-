@@ -137,7 +137,7 @@ export function buildPlant(kind: CropKind, seed: number, mats: FarmMaterials): P
 function buildTomato(rig: PlantRig, v: number, mats: FarmMaterials, r: () => number) {
   const lean = (v - 1) * 0.05;
   const stakeGeo = cached(`tomato-stake-${v}`, () => {
-    const g = new THREE.CylinderGeometry(0.018, 0.018, 0.92, 6);
+    const g = new THREE.CylinderGeometry(0.018, 0.018, 0.92, 12);
     g.translate(-0.07, 0.46, 0);
     return g;
   });
@@ -198,7 +198,7 @@ function buildTomato(rig: PlantRig, v: number, mats: FarmMaterials, r: () => num
     return g;
   });
   const stalkGeo = cached("tomato-stalk", () => {
-    const g = new THREE.CylinderGeometry(0.006, 0.006, 0.16, 5);
+    const g = new THREE.CylinderGeometry(0.006, 0.006, 0.16, 8);
     g.translate(0, 0.08, 0);
     return g;
   });

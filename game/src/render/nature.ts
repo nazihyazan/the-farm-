@@ -123,7 +123,7 @@ function growBranch(
   const bend = randomDir(r).multiplyScalar(length * 0.18);
   const mid = start.clone().addScaledVector(dir, length * 0.5).add(bend);
   const curve = new THREE.CatmullRomCurve3([start.clone(), mid, end]);
-  parts.push({ geo: new THREE.TubeGeometry(curve, 5, Math.max(0.006, radius), 6, false) });
+  parts.push({ geo: new THREE.TubeGeometry(curve, 12, Math.max(0.006, radius), 10, false) });
   if (depth === 0 || length < 0.12) {
     tips.push({ p: end, size: 0.8 + r() * 0.4 });
     return;
@@ -288,7 +288,7 @@ export function buildNature(
   owned.push(flowerMesh);
 
   // Rocks on the rim, between the trees.
-  const rockGeos = [lumpy(1, 1, 0.22, 1), lumpy(1, 1, 0.3, 4)];
+  const rockGeos = [lumpy(1, 3, 0.22, 1), lumpy(1, 3, 0.3, 4)];
   rockGeos.forEach((g) => owned.push(g));
   const rockCount = fast ? 4 : 9;
   for (let i = 0; i < rockCount; i++) {

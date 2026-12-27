@@ -6,7 +6,7 @@ import type { GroundKind } from "../farm/world";
 import type { FarmMaterials } from "./materials";
 import { fbm, rng, smoothstep, TAU } from "./anim";
 import { barkTexture } from "./textures";
-import { matrixOf, parametricGeometry } from "./geometry";
+import { lumpy, matrixOf, parametricGeometry } from "./geometry";
 
 /** The terrain height at any point, plus where the pond sits. */
 export interface Terrain {
@@ -255,7 +255,7 @@ export function buildPond(terrain: Terrain, sky: number, season: "spring" | "sum
 
   // Stones on the rim, placed on the bank.
   const r2 = rng(77);
-  const stoneGeo = new THREE.DodecahedronGeometry(0.12, 0);
+  const stoneGeo = lumpy(0.12, 2, 0.16, 9);
   owned.push(stoneGeo);
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * TAU + r2() * 0.2;
