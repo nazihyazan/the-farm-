@@ -99,13 +99,16 @@ button.run:hover:not(:disabled) { background: #37924f; }
 .board-stage {
   position: relative; display: flex; align-items: center; justify-content: center; min-width: 0;
 }
-.board-float { animation: float 6s ease-in-out infinite; width: 100%; display: flex; justify-content: center; }
-.board {
-  width: min(100%, 720px); padding: 18px; border-radius: 26px;
-  background: linear-gradient(160deg, #4a3322, #2b1d13);
-  box-shadow: inset 0 2px 0 rgba(255,255,255,.08), inset 0 -10px 24px rgba(0,0,0,.4), 0 2px 0 #1a120b, 0 40px 60px rgba(0,0,0,.55), 0 80px 120px rgba(0,0,0,.35);
+.board-float { width: 100%; display: flex; justify-content: center; }
+.board { width: min(100%, 1100px); padding: 0; background: none; box-shadow: none; }
+/* The map itself is the frame: a thin edge, no wood box. Drag to turn it, scroll to zoom. */
+.farm-3d {
+  position: relative; width: 100%; height: min(70vh, 720px); border-radius: 16px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 35%, #2b3d2a, #172216 70%);
+  border: 1px solid rgba(233, 196, 106, .45); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 18px 50px rgba(0, 0, 0, .45);
+  cursor: grab; touch-action: none;
 }
-.farm-3d { position: relative; width: 100%; height: min(62vh, 640px); border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at 50% 35%, #2b3d2a, #172216 70%); }
+.farm-3d:active { cursor: grabbing; }
 .farm-3d canvas { display: block; width: 100%; height: 100%; }
 .bubble3d {
   position: absolute; left: 0; top: 0; z-index: 2; max-width: 300px; padding: 8px 12px; border-radius: 10px;

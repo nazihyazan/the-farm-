@@ -4,7 +4,7 @@
 // real airframe does. Each action (move, plant, till, harvest, mow) has its own
 // body language, and the camera gimbal keeps the lens level unless it is
 // looking down at a crop.
-import { clamp, ease, fbm, keyframes, lerp, smootherstep, Spring, wrapPi, type Key } from "./anim";
+import { clamp, ease, fbm, lerp, smootherstep, Spring, wrapPi } from "./anim";
 import type { Frame } from "../farm/world";
 
 export interface DronePose {
@@ -39,15 +39,6 @@ export interface DirectorInput {
   cruiseHeight: number;
 }
 
-/** Height of the drone above the tiles over one step: squat, lift off, cruise, and settle. */
-const FLIGHT_ALT: Key[] = [
-  [0, 0, ease.inOutSine],
-  [0.18, -0.05, ease.outSine],
-  [0.46, 0.34, ease.inOutSine],
-  [0.8, 0.27, ease.inOutSine],
-  [1, 0],
-];
-
 export class DroneDirector {
   private readonly yawSpring = new Spring(0, 70, 0.32);
   private readonly pitchSpring = new Spring(0, 90, 0.45);
@@ -76,7 +67,7 @@ export class DroneDirector {
     const e = glide ? smootherstep(t) : 1;
     const bx = glide ? lerp(prev.x, frame.x, e) : frame.x;
     const by = glide ? lerp(prev.y, frame.y, e) : frame.y;
-    const alt = glide ? keyframes(t, FLIGHT_ALT) : 0;
+    // Flight stays level: a tiny dip at the middle of a move, not a climb per tile.
     const world = toWorld(bx, by);
 
     // Heading: turn toward the direction of travel. The spring overshoots a touch on the turn.
@@ -88,7 +79,7 @@ export class DroneDirector {
     const yawRate = this.yawSpring.v;
 
     // Pitch: nose down while speeding up, nose up while braking.
-    const pitchTarget = glide ? 0.13 * Math.sin(2 * Math.PI * t) : 0;
+    const pitchTarget = glide ? 0.06 : 0;
     const pitch = this.pitchSpring.step(pitchTarget + (working ? 0.04 : 0), dt);
 
     // Roll: bank into a turn, and roll slightly during a mowing pass.
@@ -119,7 +110,7 @@ export class DroneDirector {
 
     return {
       x: world.x + sweep + hoverX,
-      y: cruiseHeight + alt - work + hoverY,
+      y: cruiseHeight - work + hoverY,
       z: world.z + hoverZ,
       yaw,
       pitch: pitch + fbm(drift * 0.9 + 11, 2) * 0.012,

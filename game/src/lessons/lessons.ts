@@ -735,6 +735,70 @@ export const LESSONS: Lesson[] = [
       { text: "plant_pair takes an Entity parameter", check: (_r, s) => /fn\s+plant_pair\s*\(\s*seed\s*:\s*Entity\s*\)/.test(s) },
     ],
   },
+  {
+    id: "wait-for-ripe",
+    chapter: "Level 7 · Challenges",
+    title: "Wait for Ripe",
+    concept: "A while loop with ! keeps going until a crop is ready, so you never guess the time",
+    brief:
+      "Plant a Carrot on the Soil under the drone. A carrot is not ready at once. Step 1: plant(Entity::Carrot); Step 2: while !can_harvest() { wait(); } (! means not) Step 3: harvest(); Read the tag while it waits: ready turns true when the loop ends.",
+    starter: `fn main() {\n    // 1. plant a Carrot\n    // 2. wait while the crop is not ready\n    // 3. harvest it\n}\n`,
+    hint: "! flips a true-or-false answer. !can_harvest() is true while the crop is still growing, so the loop waits.",
+    solution: `fn main() {\n    plant(Entity::Carrot);\n    while !can_harvest() {\n        wait();\n    }\n    harvest();\n}\n`,
+    scenario: { ...FIELD, ground: [["Soil"]] },
+    goals: [
+      { text: "The carrot was harvested", check: (r) => ok(r) && r.frames.at(-1)?.harvested === 1 },
+      { text: "Uses while !can_harvest()", check: (_r, s) => /while\s+!\s*can_harvest\(\)/.test(s) },
+    ],
+  },
+  {
+    id: "harvest-the-ripe-row",
+    chapter: "Level 7 · Challenges",
+    title: "Harvest the Ripe Row",
+    concept: "A loop with an if checks each tile and acts only where the answer is yes",
+    brief:
+      "A row of seven tiles: carrots on 0, 2 and 4 are ripe. Pumpkins on 1, 3 and 5 are still growing. Walk the row East six times. On each tile, harvest only if can_harvest() is true. At the end the drone is on tile 6, three carrots are picked, and the pumpkins are still growing.",
+    starter: `fn main() {\n    // loop six times: if the crop here is ready, harvest it; then move East\n}\n`,
+    hint: "for _ in 0..6 { ... } repeats six times. Put the harvest inside an if can_harvest() { ... } check, and the move after it.",
+    solution: `fn main() {\n    for _ in 0..6 {\n        if can_harvest() {\n            harvest();\n        }\n        move_dir(Direction::East);\n    }\n}\n`,
+    scenario: {
+      width: 7,
+      height: 2,
+      ground: [soilRow(7), soilRow(7)],
+      crops: [
+        { x: 0, y: 0, kind: "Carrot" as const, plantedAt: -10 },
+        { x: 1, y: 0, kind: "Pumpkin" as const, plantedAt: 1000 },
+        { x: 2, y: 0, kind: "Carrot" as const, plantedAt: -10 },
+        { x: 3, y: 0, kind: "Pumpkin" as const, plantedAt: 1000 },
+        { x: 4, y: 0, kind: "Carrot" as const, plantedAt: -10 },
+        { x: 5, y: 0, kind: "Pumpkin" as const, plantedAt: 1000 },
+      ],
+    },
+    goals: [
+      { text: "Exactly three carrots were harvested", check: (r) => ok(r) && r.frames.at(-1)?.harvested === 3 },
+      { text: "The pumpkins are still growing", check: (r) => r.farm.cropAt(1, 0)?.kind === "Pumpkin" && r.farm.cropAt(5, 0)?.kind === "Pumpkin" },
+      { text: "The drone walked to tile 6", check: (r) => ok(r) && r.farm.posX() === 6 },
+      { text: "Uses an if with can_harvest()", check: (_r, s) => /if\s+can_harvest\(\)/.test(s) },
+    ],
+  },
+  {
+    id: "zigzag-checker",
+    chapter: "Level 7 · Challenges",
+    title: "Zigzag Checker",
+    concept: "Nested loops cover a whole field, and a rule on x and y picks the tiles",
+    brief:
+      "Make a 3 by 3 checkerboard. Every tile becomes Soil with till(). Plant a Carrot only where (x + y) is even: the corners and the centre. Walk row by row: East across each row, then South and back West for the next row.",
+    starter: `fn main() {\n    // for each row y: for each column x: till, plant if (x + y) % 2 == 0, move East\n    // then go South and back West\n}\n`,
+    hint: "A for loop inside another for loop visits every tile. The check is if (x + y) % 2 == 0 { ... }. The % gives the remainder after dividing by 2.",
+    solution: `fn main() {\n    for y in 0..3 {\n        for x in 0..3 {\n            till();\n            if (x + y) % 2 == 0 {\n                plant(Entity::Carrot);\n            }\n            if x < 2 {\n                move_dir(Direction::East);\n            }\n        }\n        if y < 2 {\n            move_dir(Direction::South);\n            move_dir(Direction::West);\n            move_dir(Direction::West);\n        }\n    }\n}\n`,
+    scenario: { width: 3, height: 3 },
+    goals: [
+      { text: "All nine tiles are Soil", check: (r) => ok(r) && (r.frames.at(-1)?.ground.every((g) => g === "Soil") ?? false) },
+      { text: "Five carrots on the even tiles", check: (r) => ok(r) && r.frames.at(-1)?.crops.filter(Boolean).length === 5 },
+      { text: "Carrots at the corners and the centre", check: (r) => [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]].every(([x, y]) => r.farm.cropAt(x, y)?.kind === "Carrot") },
+      { text: "Uses nested for loops", check: (_r, s) => /for\s+y\s+in\s+0\.\.3[\s\S]*for\s+x\s+in\s+0\.\.3/.test(s) },
+    ],
+  },
 ];
 
 // Which lesson unlocks each feature. Finish the lesson to use the feature.

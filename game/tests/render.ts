@@ -173,7 +173,8 @@ export function renderChecks(check: Check) {
       peakDip = Math.max(peakDip, pose.y);
     }
     check("director poses stay finite during a move", finiteOk);
-    check("moving lifts the drone above cruise height", peakDip > 1.2, `peak ${peakDip.toFixed(2)}`);
+    // The drone flies level: moving does not climb above the cruise height.
+    check("moving keeps the drone level at cruise height", peakDip < 1.1, `peak ${peakDip.toFixed(2)}`);
     check("moving sets flying mode", flyingSeen);
     for (let i = 0; i < 120; i++) {
       const pose = dir.update({ frames, frameIndex: 2, changedAt: 0, frameMs: 1200, now: 600 + i * 16.7, dt: 1 / 60, toWorld, cruiseHeight: 1.05 });

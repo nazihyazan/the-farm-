@@ -69,7 +69,10 @@ export function App() {
   );
   const [earned, setEarned] = useState<HatId[]>(() => load(HATS_KEY, []));
   const [live, setLive] = useState(true);
-  const [result, setResult] = useState<RunResult | null>(null);
+  // The last run, tagged with the lesson and code it belongs to. The farm shows it
+  // while you type, but only a run for this lesson and this code can complete it.
+  const [ran, setRan] = useState<{ lessonId: string; code: string; run: RunResult } | null>(null);
+  const result = ran?.run ?? null;
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -100,7 +103,7 @@ export function App() {
   const runCode = (withSound: boolean) => {
     // Screenshot mode shows the finished solution, so no feature is locked.
     const r = run(code, lesson.scenario, SHOT_LESSON ? {} : locks);
-    setResult(r);
+    setRan({ lessonId: lesson.id, code, run: r });
     if (withSound) {
       setStats((prev) => {
         const next = {
@@ -200,11 +203,12 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [index]);
 
+  const verified = ran && ran.lessonId === lesson.id && ran.code === code ? ran.run : null;
   const goals = useMemo(
-    () => (result ? lesson.goals.map((g) => ({ text: g.text, ok: g.check(result, code) })) : []),
-    [result, lesson, code],
+    () => (verified ? lesson.goals.map((g) => ({ text: g.text, ok: g.check(verified, code) })) : []),
+    [verified, lesson, code],
   );
-  const complete = !!result && result.ok && !result.error && goals.length > 0 && goals.every((g) => g.ok);
+  const complete = !!verified && verified.ok && !verified.error && goals.length > 0 && goals.every((g) => g.ok);
 
   useEffect(() => {
     if (complete && !done.includes(lesson.id)) {

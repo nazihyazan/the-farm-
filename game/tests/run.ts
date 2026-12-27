@@ -23,6 +23,20 @@ for (const l of LESSONS) {
   const failed = l.goals.filter((g) => !g.check(r, l.solution)).map((g) => g.text);
   check(`${l.id}: solution compiles and passes goals`, r.ok && !r.error && goalsOk, `${detail} ${failed.join(", ")}`);
 }
+// A lesson must not be solved by its starter or by doing nothing: that would mark it complete for free.
+for (const l of LESSONS) {
+  const starter = run(l.starter, l.scenario);
+  const idle = run("fn main() {}", l.scenario);
+  const passes = (r: ReturnType<typeof run>, src: string) => l.goals.every((g) => {
+    try {
+      return g.check(r, src);
+    } catch {
+      return false;
+    }
+  });
+  check(`${l.id}: the starter does not already pass`, !passes(starter, l.starter));
+  check(`${l.id}: an empty main does not pass`, !passes(idle, "fn main() {}"));
+}
 
 console.log("Progression locks");
 {

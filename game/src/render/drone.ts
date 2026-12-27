@@ -155,7 +155,10 @@ export function buildBlenderDrone(model: THREE.Object3D): DroneRig {
   hatAnchor.position.set(0, 0.13, 0);
   body.add(hatAnchor);
 
+  // The exported model has its propellers standing up like a wall. Rotating it a
+  // quarter turn about X lays the rotor discs flat, so the drone flies level.
   const copy = model.clone(true);
+  copy.rotation.x = Math.PI / 2;
   body.add(copy);
   copy.updateMatrixWorld(true);
 
@@ -179,7 +182,19 @@ export function buildBlenderDrone(model: THREE.Object3D): DroneRig {
     if (o.name.startsWith("Prop_")) props.push(o);
   });
   props.sort((a, b) => a.name.localeCompare(b.name));
-  props.forEach((hub, i) => {
+  // Each prop turns about the drone's vertical axis: an outer group keeps the
+  // model's frame (a quarter turn so the local Y points up), and an inner group
+  // spins. The blades stay where the model put them.
+  props.forEach((prop, i) => {
+    const outer = new THREE.Group();
+    outer.position.copy(prop.position);
+    outer.rotation.x = Math.PI / 2;
+    const spin = new THREE.Group();
+    prop.position.set(0, 0, 0);
+    prop.parent?.add(outer);
+    outer.add(spin);
+    spin.add(prop);
+    const hub = spin;
     // Each prop's disc is its blur: it is transparent so it can fade in at speed.
     const discs: THREE.Mesh[] = [];
     hub.traverse((o) => {
