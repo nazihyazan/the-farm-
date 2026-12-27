@@ -123,7 +123,9 @@ export function barkTexture(base: number, seed: number): THREE.CanvasTexture | n
     for (let x = 0; x < w; x++) {
       const grain = noise2(x / 6, y / 40, 16) * 0.7 + noise2(x / 2, y / 10, 32) * 0.3;
       const crack = noise2(x / 3 + seed, y / 60, 16) > 0.7 ? 0.6 : 1;
-      const t = 0.55 + (grain - 0.5) * 0.9;
+      // Ridges run up the trunk: a lighter top and a shaded side on each ridge.
+      const ridge = Math.sin((x / w) * Math.PI * 14 + noise2(x / 9, y / 30, 8) * 2.5);
+      const t = 0.55 + (grain - 0.5) * 0.9 + ridge * 0.07;
       const o = (y * w + x) * 4;
       img.data[o] = r0 * t * crack;
       img.data[o + 1] = g0 * t * crack;
@@ -132,6 +134,16 @@ export function barkTexture(base: number, seed: number): THREE.CanvasTexture | n
     }
   }
   g.putImageData(img, 0, 0);
+  // Lenticels: short dark horizontal dashes scattered over the bark.
+  let seed2 = 99 + seed * 31;
+  const rnd = () => {
+    seed2 = (seed2 * 1664525 + 1013904223) >>> 0;
+    return seed2 / 4294967296;
+  };
+  g.fillStyle = "rgba(20,10,4,0.45)";
+  for (let i = 0; i < 90; i++) {
+    g.fillRect(rnd() * w, rnd() * h, 3 + rnd() * 5, 1 + rnd() * 1.5);
+  }
   return fromCanvas(c, true);
 }
 

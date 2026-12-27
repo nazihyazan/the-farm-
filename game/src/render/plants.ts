@@ -379,8 +379,13 @@ function buildCarrot(rig: PlantRig, v: number, mats: FarmMaterials, r: () => num
     parametricGeometry(
       (u, t, out) => {
         const theta = u * TAU;
-        const radius = (0.085 * Math.pow(1 - t, 0.75) + 0.006) * (1 + 0.05 * Math.cos(theta * 9));
-        out.set(Math.cos(theta) * radius, 0.06 - t * 0.42, Math.sin(theta) * radius);
+        // Rounded shoulder at the top, a long taper to the tip, and fine ridges around the root.
+        const shoulder = Math.sqrt(Math.max(0, 1 - Math.pow(1 - Math.min(t / 0.14, 1), 2)));
+        const taper = Math.pow(1 - t, 0.85) * 0.09 + 0.004;
+        const ridge = 1 + 0.06 * Math.cos(theta * 11) + 0.02 * Math.cos(theta * 23);
+        const radius = taper * (0.35 + 0.65 * shoulder) * ridge;
+        const bend = 0.025 * t * t;
+        out.set(Math.cos(theta) * radius + bend, 0.06 - t * 0.42, Math.sin(theta) * radius);
       },
       20,
       18,
