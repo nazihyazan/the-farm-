@@ -30,7 +30,14 @@ const MAZE_SPRING = ["#######", "#S.#..#", "#.##.##", "#....E#", "#######"];
 const MAZE_SUMMER = ["#########", "#S..#...#", "#.###.###", "#.....#.#", "#.#####.#", "#......E#", "#########"];
 const MAZE_WINTER = ["#######", "#S....#", "#####.#", "#.....#", "#.#####", "#....E#", "#######"];
 
-function mazeScenario(rows: string[], season: Season): Scenario {
+// Side pockets: open tiles the shortest route does not need. Each holds a carrot, and the lesson checks the drone visited it.
+const SPRING_POCKETS: [number, number][] = [[2, 1], [4, 1], [5, 1], [4, 2]];
+const SUMMER_POCKETS: [number, number][] = [[2, 1], [3, 1], [5, 1], [6, 1], [7, 1], [5, 2], [2, 3], [3, 3], [4, 3], [5, 3], [7, 3], [7, 4]];
+// True when the drone stood on every pocket tile during the run.
+const visited = (r: RunResult, pockets: [number, number][]) =>
+  pockets.every(([x, y]) => r.frames.some((f) => f.x === x && f.y === y));
+
+function mazeScenario(rows: string[], season: Season, pockets: [number, number][] = []): Scenario {
   const ground: GroundKind[][] = rows.map((row) => [...row].map((c) => (c === "#" ? "Hedge" : "Grassland")));
   const [sx, sy] = mazeCell(rows, "S");
   const [ex, ey] = mazeCell(rows, "E");
@@ -40,7 +47,10 @@ function mazeScenario(rows: string[], season: Season): Scenario {
     start: [sx, sy],
     season,
     ground,
-    crops: [{ x: ex, y: ey, kind: "Pumpkin" as const, plantedAt: -10 }],
+    crops: [
+      { x: ex, y: ey, kind: "Pumpkin" as const, plantedAt: -10 },
+      ...pockets.map(([x, y]) => ({ x, y, kind: "Carrot" as const, plantedAt: -10 })),
+    ],
   };
 }
 
@@ -631,12 +641,13 @@ export const LESSONS: Lesson[] = [
     title: "Spring Hedge Maze",
     concept: "A maze is a list of steps, planned before you type them",
     brief:
-      "Dark green hedges block the way. Walk the drone from S to the pumpkin at E. Look at the map and plan the steps first: South, South, then East four times.",
-    starter: `fn main() {\n    // walk from S to the pumpkin, one move_dir per step\n}\n`,
-    hint: "Two moves South, then four moves East. Each move_dir(Direction::...) is one step.",
-    solution: `fn main() {\n${Array(2).fill("    move_dir(Direction::South);").join("\n")}\n${Array(4).fill("    move_dir(Direction::East);").join("\n")}\n}\n`,
-    scenario: mazeScenario(MAZE_SPRING, "spring"),
+      "Dark green hedges block the way. Four side pockets are marked with carrots. Visit all four, then walk the drone to the pumpkin at E. Plan the whole route on paper first.",
+    starter: `fn main() {\n    // visit the four carrot pockets, then reach the pumpkin\n    // one move_dir per step\n}\n`,
+    hint: "The carrots mark the side pockets. Each pocket is a dead end: go in, come back out, then try the next one. The route is 14 steps.",
+    solution: `fn main() {\n    move_dir(Direction::East);\n    move_dir(Direction::West);\n    move_dir(Direction::South);\n    move_dir(Direction::South);\n    move_dir(Direction::East);\n    move_dir(Direction::East);\n    move_dir(Direction::East);\n    move_dir(Direction::North);\n    move_dir(Direction::North);\n    move_dir(Direction::East);\n    move_dir(Direction::West);\n    move_dir(Direction::South);\n    move_dir(Direction::South);\n    move_dir(Direction::East);\n}\n`,
+    scenario: mazeScenario(MAZE_SPRING, "spring", SPRING_POCKETS),
     goals: [
+      { text: "Visit all four carrot pockets", check: (r, _s) => ok(r) && visited(r, SPRING_POCKETS) },
       { text: "Reach the pumpkin without bumping a hedge", check: (r, _s) => ok(r) && reachedExit(r, MAZE_SPRING) },
     ],
   },
@@ -646,12 +657,13 @@ export const LESSONS: Lesson[] = [
     title: "Summer Hedge Maze",
     concept: "if checks before you act: never walk into a wall",
     brief:
-      "The maze is bigger now. Before every step, ask can_move(Direction::...) inside an if. Only move when the tile ahead is open. Reach the pumpkin at E.",
-    starter: `fn main() {\n    // for each step: if can_move(...) { move_dir(...); }\n}\n`,
-    hint: "if can_move(Direction::South) { move_dir(Direction::South); } is one safe step.",
-    solution: `fn main() {\n${Array(4).fill("    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }").join("\n")}\n${Array(6).fill("    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }").join("\n")}\n}\n`,
-    scenario: mazeScenario(MAZE_SUMMER, "summer"),
+      "The maze is bigger now, with twelve carrot pockets to visit. Before every step, ask can_move(Direction::...) inside an if. Only move when the tile ahead is open. Visit every carrot, then reach the pumpkin at E.",
+    starter: `fn main() {\n    // visit all twelve carrots, then reach the pumpkin\n    // for each step: if can_move(...) { move_dir(...); }\n}\n`,
+    hint: "if can_move(Direction::South) { move_dir(Direction::South); } is one safe step. The carrots sit in dead ends and side loops, so plan the route first.",
+    solution: `fn main() {\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::West) {\n        move_dir(Direction::West);\n    }\n    if can_move(Direction::West) {\n        move_dir(Direction::West);\n    }\n    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::North) {\n        move_dir(Direction::North);\n    }\n    if can_move(Direction::North) {\n        move_dir(Direction::North);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::West) {\n        move_dir(Direction::West);\n    }\n    if can_move(Direction::West) {\n        move_dir(Direction::West);\n    }\n    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n    if can_move(Direction::West) {\n        move_dir(Direction::West);\n    }\n    if can_move(Direction::West) {\n        move_dir(Direction::West);\n    }\n    if can_move(Direction::West) {\n        move_dir(Direction::West);\n    }\n    if can_move(Direction::West) {\n        move_dir(Direction::West);\n    }\n    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::East) {\n        move_dir(Direction::East);\n    }\n    if can_move(Direction::North) {\n        move_dir(Direction::North);\n    }\n    if can_move(Direction::North) {\n        move_dir(Direction::North);\n    }\n    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n    if can_move(Direction::South) {\n        move_dir(Direction::South);\n    }\n}\n`,
+    scenario: mazeScenario(MAZE_SUMMER, "summer", SUMMER_POCKETS),
     goals: [
+      { text: "Visit all twelve carrot pockets", check: (r) => ok(r) && visited(r, SUMMER_POCKETS) },
       { text: "Reach the pumpkin", check: (r) => ok(r) && reachedExit(r, MAZE_SUMMER) },
       { text: "Checks each step with can_move()", check: (_r, s) => /can_move\(/.test(s) },
     ],
