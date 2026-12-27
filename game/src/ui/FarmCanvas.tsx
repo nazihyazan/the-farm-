@@ -195,7 +195,14 @@ export function FarmCanvas({ width, height, frames, frameIndex, frameMs, bubble,
           const p = tmpProject.copy(w.drone.root.position).add(TAG_OFFSET_TAG).project(w.camera);
           const sx = ((p.x + 1) / 2) * el.clientWidth;
           const sy = ((1 - p.y) / 2) * el.clientHeight;
-          tagNode.style.transform = `translate(${sx + 22}px, ${sy}px) translateY(-50%)`;
+          // Beside the drone on the right; flip to its left when the right side has no room.
+          // Keep the whole tag inside the frame, even when the drone is at an edge.
+          const tagW = tagNode.offsetWidth;
+          const tagH = tagNode.offsetHeight;
+          let tx = sx + 22 + tagW > el.clientWidth ? sx - 22 - tagW : sx + 22;
+          tx = Math.min(Math.max(tx, 6), el.clientWidth - tagW - 6);
+          const ty = Math.min(Math.max(sy, tagH / 2 + 6), el.clientHeight - tagH / 2 - 6);
+          tagNode.style.transform = `translate(${tx}px, ${ty}px) translateY(-50%)`;
         }
         raf = requestAnimationFrame(loop);
       };

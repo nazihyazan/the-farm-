@@ -78,6 +78,9 @@ export function run(source: string, scenario: Scenario, locks: Locks = {}): RunR
   const output: string[] = [];
   try {
     evaluate(program, farm, output);
+    // Values changed after the last drone action (like a final `steps += 1`) are shown on the last frame.
+    const last = farm.frames[farm.frames.length - 1];
+    if (last && farm.scopeSource) last.vars = farm.scopeSource();
     return { ok: true, diagnostics, output, frames: farm.frames, farm };
   } catch (e) {
     if (e instanceof RuntimeError) {
