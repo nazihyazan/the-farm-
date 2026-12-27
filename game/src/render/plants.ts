@@ -386,13 +386,14 @@ function buildCarrot(rig: PlantRig, v: number, mats: FarmMaterials, r: () => num
         const radius = taper * (0.35 + 0.65 * shoulder) * ridge;
         const bend = 0.025 * t * t;
         // The shoulder stays just above the soil; the rest of the root sits below it.
-        out.set(Math.cos(theta) * radius + bend, 0.1 - t * 0.36, Math.sin(theta) * radius);
+        out.set(Math.cos(theta) * radius + bend, 0.16 - t * 0.4, Math.sin(theta) * radius);
       },
       20,
       18,
     ),
   );
-  const rootMat = new THREE.MeshStandardMaterial({ color: mats.carrot.color.clone(), roughness: 0.6 });
+  // Double-sided: the root's top is open, so without this its inside wall disappears and it reads as a hoop.
+  const rootMat = new THREE.MeshStandardMaterial({ color: mats.carrot.color.clone(), roughness: 0.6, side: THREE.DoubleSide });
   rig.owned.push(rootMat);
   rig.colour = { mats: [rootMat], green: new THREE.Color(0xe9f0c4), ripe: new THREE.Color(0xff8c2b) };
   const root = shadowed(new THREE.Mesh(rootGeo, rootMat));
