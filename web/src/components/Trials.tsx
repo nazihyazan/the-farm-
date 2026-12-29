@@ -25,7 +25,10 @@ import type { Catalog, RunResponse } from '../types';
 import { runProgram } from '../api';
 import { BrandMark } from '../icons';
 import { CodeEditor, type CodeEditorHandle } from './CodeEditor';
+import { LessonStage } from './LessonStage';
 import { PlotChips, RunOutput, inlineCode } from './LessonBits';
+import type { ReplayEngine } from '../game/replay';
+import type { Season } from '../game/seasons';
 import {
   MEDAL_POINTS,
   TRIALS,
@@ -49,6 +52,7 @@ interface TrialsProps {
   onMedal: (trialId: string, tier: MedalTier) => void;
   onResetProgress: () => void;
   onClose: () => void;
+  season?: Season;
 }
 
 interface TrialAttempt {
@@ -125,7 +129,7 @@ function MedalLadder({ trial, best, attempt }: { trial: Trial; best: MedalTier |
 // Trials shell
 // ---------------------------------------------------------------------------
 
-export function Trials({ catalog, medals, onMedal, onResetProgress, onClose }: TrialsProps) {
+export function Trials({ catalog, medals, onMedal, onResetProgress, onClose, season = 'summer' }: TrialsProps) {
   const initialIdRef = useRef<string>('');
   if (!initialIdRef.current) {
     const summary = trialsProgress(medals);
@@ -134,6 +138,7 @@ export function Trials({ catalog, medals, onMedal, onResetProgress, onClose }: T
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<CodeEditorHandle | null>(null);
+  const engineRef = useRef<ReplayEngine | null>(null);
   const codeRef = useRef('');
   const medalsRef = useRef(medals);
   medalsRef.current = medals;
@@ -239,6 +244,11 @@ export function Trials({ catalog, medals, onMedal, onResetProgress, onClose }: T
   const handleCodeChange = useCallback((next: string) => {
     codeRef.current = next;
     setCode(next);
+  }, []);
+
+  const getExec = useCallback(() => {
+    const eng = engineRef.current;
+    return eng && eng.active ? eng.execSnapshot() : null;
   }, []);
 
   const runTrial = useCallback(async () => {
@@ -677,6 +687,7 @@ export function Trials({ catalog, medals, onMedal, onResetProgress, onClose }: T
                     value={code}
                     onChange={handleCodeChange}
                     onRun={runTrial}
+                    getExec={getExec}
                   />
                 </div>
                 <footer className="academy-editor-foot">
@@ -703,6 +714,16 @@ export function Trials({ catalog, medals, onMedal, onResetProgress, onClose }: T
               </section>
 
               <div className="academy-side">
+                <LessonStage
+                  key={trial.id}
+                  startState={trialStart}
+                  response={attempt?.response ?? null}
+                  engineRef={engineRef}
+                  busy={running}
+                  idleHint="Run trial to compile Rust and watch the farm."
+                  season={season}
+                />
+
                 <MedalLadder trial={trial} best={best} attempt={attempt} />
 
                 <section className="academy-card academy-goals-card" aria-label="Trial checklist">

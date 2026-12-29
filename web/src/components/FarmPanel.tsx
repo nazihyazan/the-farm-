@@ -8,7 +8,6 @@ import {
   Play,
   SkipForward,
   Snowflake,
-  Sparkles,
   Sun,
 } from 'lucide-react';
 import type { GameState } from '../types';
@@ -41,6 +40,8 @@ interface Props {
   onTutorialLoad: (code: string, run: boolean) => void;
   onTutorialResearch: () => void;
   onTutorialAcademy: () => void;
+  tutorialOpen?: boolean;
+  onCloseTutorial?: () => void;
 }
 
 const SPEEDS = [1, 2, 4, 8];
@@ -74,6 +75,8 @@ export function FarmPanel({
   onTutorialLoad,
   onTutorialResearch,
   onTutorialAcademy,
+  tutorialOpen = true,
+  onCloseTutorial,
 }: Props) {
   const active = phase !== 'idle';
   const progress = Math.max(0, Math.min(1, elapsed / Math.max(0.001, duration)));
@@ -130,13 +133,16 @@ export function FarmPanel({
         </div>
       </div>
 
-      <TutorialCoach
-        state={tutorialState}
-        busy={tutorialBusy}
-        onLoadStep={onTutorialLoad}
-        onOpenResearch={onTutorialResearch}
-        onOpenAcademy={onTutorialAcademy}
-      />
+      {tutorialOpen && (
+        <TutorialCoach
+          state={tutorialState}
+          busy={tutorialBusy}
+          onLoadStep={onTutorialLoad}
+          onOpenResearch={onTutorialResearch}
+          onOpenAcademy={onTutorialAcademy}
+          onClose={onCloseTutorial}
+        />
+      )}
 
       <div className="shift-progress" aria-hidden="true">
         <div
@@ -150,27 +156,31 @@ export function FarmPanel({
 
       <FarmCanvas engineRef={engineRef} committedRef={committedRef} bubble={bubble} season={season} />
 
-      <div className="farm-foot">
-        <div className="ticker" title={ticker}>
-          <Sparkles size={14} className="ticker-icon" />
-          <span className="ticker-text">{ticker}</span>
+      <span className="sr-only" aria-live="polite">{ticker}</span>
+
+      {active && (
+        <div className="farm-foot">
+          <div className="playback-controls">
+            <button
+              type="button"
+              className="play-btn"
+              onClick={onPauseToggle}
+              title={phase === 'paused' ? 'Resume replay' : 'Pause replay'}
+            >
+              {phase === 'paused' ? <Play size={15} fill="currentColor" /> : <Pause size={15} fill="currentColor" />}
+              <span className="sr-only">{phase === 'paused' ? 'Resume' : 'Pause'}</span>
+            </button>
+            <button
+              type="button"
+              className="play-btn accent"
+              onClick={onSkip}
+              title="Skip ahead to the end of the shift"
+            >
+              <SkipForward size={15} fill="currentColor" /> <span className="sr-only">Skip</span>
+            </button>
+          </div>
         </div>
-        <div className="playback-controls">
-          <button
-            type="button"
-            className="play-btn"
-            onClick={onPauseToggle}
-            disabled={!active}
-            title={phase === 'paused' ? 'Resume replay' : 'Pause replay'}
-          >
-            {phase === 'paused' ? <Play size={15} fill="currentColor" /> : <Pause size={15} fill="currentColor" />}
-            {phase === 'paused' ? 'Resume' : 'Pause'}
-          </button>
-          <button type="button" className="play-btn accent" onClick={onSkip} disabled={!active} title="Skip ahead to the end of the shift">
-            <SkipForward size={15} fill="currentColor" /> Skip
-          </button>
-        </div>
-      </div>
+      )}
     </section>
   );
 }

@@ -79,7 +79,7 @@ Click **Rust Trail** in the header to open the Academy: a full-screen trail of *
 | 5. Collections & Iterators | `Vec`, `Option`, structs, `Result`, iterators | Grow the Vec · Some or None · Struct Season |
 | 6. Advanced & Automation | ownership, generics, recursion, closures, drones | Recursive Triangular · Closures Leaderboard · Capstone |
 
-Each lesson shows a task brief tied to the training plot, an editor with starter code, a live checklist of goals, up to three progressive hints, an optional reference solution, and a real compiler/runtime output panel with Rust error codes (for example `E0384`, `E0277`, `E0599`) as gold badges. Progress is saved separately under `rewritten-academy-progress-v1`; a two-click **Reset progress** clears only the Academy.
+Each lesson shows a task brief tied to the training plot, an editor with starter code, a live checklist of goals, up to three progressive hints, an optional reference solution, and a real compiler/runtime output panel with Rust error codes (for example `E0384`, `E0277`, `E0599`) as gold badges. Pressing **Run lesson** plays the real execution trace on the training plot in an interactive **Farm replay** card above the checklist: Play/Pause, Step, Skip, Restart, 1×–8× speed, a progress bar, clock, current API readout and live execution-line highlighting in the editor. The stage sits on a miniature 3D diorama backdrop with a spotlight floor and perspective grid, reusing the same baked low-poly farm renderer as the main field. Progress is saved separately under `rewritten-academy-progress-v1`; a two-click **Reset progress** clears only the Academy.
 
 The trail map, top bar and lesson cards reflow on narrow screens: the map becomes a slide-in drawer behind a **Trail map** button, and mobile/tablet layouts are verified for zero horizontal overflow.
 
@@ -97,6 +97,7 @@ Click **Harvest Trials** in the header to open a second, separate campaign layer
 - **Checklist first, then medal.** Each trial lists its goals (plus a "compiles and runs" check), up to three progressive hints and an optional reference solution. Clearing every goal earns a medal; loading the solution never runs or clears anything by itself.
 - **Deterministic medals.** Medals depend only on `meta.actions` for a passing run: at or under the Gold target → Gold, at or under the Silver target → Silver, otherwise Bronze. Gold is 3 circuit points, Silver 2 and Bronze 1 (96 points in total); re-running a trial only replaces your medal when you beat it.
 - **Six ranks.** Rookie 0 · Trial Hand 12 · Circuit Ace 30 · League Contender 52 · Harvest Master 72 · Harvest Legend 96. The header button shows your cleared count and current rank, and the campaign ends with a "Campaign complete" pass card after Solar Guild.
+- **Replay on trial plots.** Running a trial compiles and runs real Rust on its own deterministic plot, then plays the trace in the same **Farm replay** card with Play/Pause, Step, Skip, Restart, 1×–8× speed and synchronized execution-line highlighting while the pass card and medal update independently.
 - **Saving.** Medals live under their own key, `rewritten-trials-progress-v1` (`{ "medals": { "<trial-id>": "bronze" | "silver" | "gold" } }`). A two-click **Reset medals** clears only the Trials progress.
 
 ## Trophies, settings and backup

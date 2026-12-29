@@ -178,6 +178,43 @@ function buildTip(state: GameState, idx: number, growthAt: (idx: number) => numb
   };
 }
 
+/** Maps a client pointer position into the canvas's untransformed pixel space
+ * so the CSS-tilted diorama can still map hover to the right tile. */
+function clientToCanvas(
+  canvas: HTMLCanvasElement,
+  clientX: number,
+  clientY: number,
+  side: number,
+): { mx: number; my: number } {
+  const cs = getComputedStyle(canvas);
+  const tr = cs.transform;
+  if (!tr || tr === 'none') {
+    const rect = canvas.getBoundingClientRect();
+    return { mx: clientX - rect.left, my: clientY - rect.top };
+  }
+  const nums = tr.match(/-?[0-9.]+(?:e[-+]?[0-9]+)?/gi)?.map(Number) ?? [];
+  if (nums.length !== 16 && nums.length !== 6) {
+    const rect = canvas.getBoundingClientRect();
+    return { mx: clientX - rect.left, my: clientY - rect.top };
+  }
+  const parent = canvas.parentElement as HTMLElement | null;
+  const pr = parent ? parent.getBoundingClientRect() : canvas.getBoundingClientRect();
+  const layoutLeft = pr.left + canvas.offsetLeft - (parent ? parent.clientLeft : 0);
+  const layoutTop = pr.top + canvas.offsetTop - (parent ? parent.clientTop : 0);
+  const originParts = (cs.transformOrigin || '').split(' ').map((v) => parseFloat(v) || 0);
+  const ox = originParts[0] || side / 2;
+  const oy = originParts[1] || side / 2;
+  const relX = clientX - (layoutLeft + ox);
+  const relY = clientY - (layoutTop + oy);
+  const mat = nums.length === 16 ? new DOMMatrix(nums) : new DOMMatrix(nums);
+  const inv = mat.inverse();
+  // CSS matrix3d stores values column-major; apply full 4x4 inverse with w divide.
+  const X = inv.m11 * relX + inv.m21 * relY + inv.m41;
+  const Y = inv.m12 * relX + inv.m22 * relY + inv.m42;
+  const W = inv.m14 * relX + inv.m24 * relY + inv.m44 || 1;
+  return { mx: X / W + ox, my: Y / W + oy };
+}
+
 export function FarmCanvas({ engineRef, committedRef, bubble = null, season = 'summer' }: Props) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -302,17 +339,18 @@ export function FarmCanvas({ engineRef, committedRef, bubble = null, season = 's
     const canvas = canvasRef.current;
     const geo = geomRef.current;
     if (!canvas || !geo) return;
-    const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const { mx, my } = clientToCanvas(canvas, e.clientX, e.clientY, side);
+    const rect = canvas.parentElement ? canvas.parentElement.getBoundingClientRect() : canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
     const tile = tileFromPoint(mx, my, geo);
     if (tile) {
       hoverRef.current = tile;
       setHover((prev) => {
-        if (prev && prev.x === tile.x && prev.y === tile.y && Math.abs(prev.px - mx) < 0.5 && Math.abs(prev.py - my) < 0.5) {
+        if (prev && prev.x === tile.x && prev.y === tile.y && Math.abs(prev.px - sx) < 0.5 && Math.abs(prev.py - sy) < 0.5) {
           return prev;
         }
-        return { x: tile.x, y: tile.y, px: mx, py: my };
+        return { x: tile.x, y: tile.y, px: sx, py: sy };
       });
     } else if (hoverRef.current) {
       hoverRef.current = null;

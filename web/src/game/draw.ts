@@ -316,11 +316,11 @@ const SEASON_GROUND: Record<Season, GroundPalette> = {
 export function getGeometry(width: number, height: number, size: number): FieldGeometry {
   const minSide = Math.min(width, height);
   // Leave a soft margin all round plus a visible soil front wall below.
-  const field = Math.max(10, minSide * (minSide >= 420 ? 0.8 : 0.84));
+  const field = Math.max(10, minSide * (minSide >= 420 ? 0.84 : 0.88));
   const wall = clamp(field * 0.072, 7, 30);
   return {
     ox: (width - field) / 2,
-    oy: Math.max(6, (height - field - wall) / 2 - field * 0.008),
+    oy: Math.max(6, (height - field - wall) / 2 - field * 0.004),
     cell: field / size,
     field,
     size,

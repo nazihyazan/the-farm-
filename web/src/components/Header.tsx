@@ -1,14 +1,20 @@
-import { HelpCircle, Medal, Route, RotateCcw, Settings, Star, Trophy } from 'lucide-react';
-import type { Catalog, GameState } from '../types';
-import { BrandMark, ItemGlyph } from '../icons';
 import {
-  ITEM_NAMES,
-  amountOf,
-  earnedResearchLevels,
-  formatNumber,
-  totalResearchLevels,
-  visibleResources,
-} from '../game/format';
+  BookOpen,
+  Braces,
+  Code2,
+  FlaskConical,
+  HelpCircle,
+  Lightbulb,
+  Medal,
+  RotateCcw,
+  Route,
+  Settings,
+  Star,
+  Trophy,
+} from 'lucide-react';
+import type { Catalog, GameState } from '../types';
+import { ItemGlyph } from '../icons';
+import { ITEM_NAMES, amountOf, formatNumber, visibleResources } from '../game/format';
 
 interface Props {
   catalog: Catalog;
@@ -32,6 +38,16 @@ interface Props {
   trophyUnlocked: number;
   trophyTotal: number;
   onOpenSettings: () => void;
+  editorOpen: boolean;
+  onToggleEditor: () => void;
+  researchOpen: boolean;
+  guideOpen: boolean;
+  apiOpen: boolean;
+  onOpenResearch: () => void;
+  onOpenGuide: () => void;
+  onOpenApi: () => void;
+  hintsOpen: boolean;
+  onToggleHints: () => void;
 }
 
 export function Header({
@@ -56,117 +72,28 @@ export function Header({
   trophyUnlocked,
   trophyTotal,
   onOpenSettings,
+  editorOpen,
+  onToggleEditor,
+  researchOpen,
+  guideOpen,
+  apiOpen,
+  onOpenResearch,
+  onOpenGuide,
+  onOpenApi,
+  hintsOpen,
+  onToggleHints,
 }: Props) {
   const resources = visibleResources(state);
-  const earned = earnedResearchLevels(state, catalog.techs);
-  const total = totalResearchLevels(catalog.techs);
   const legacy = state.legacy ?? 0;
   const legendary = (state.unlocks.leaderboard ?? 0) >= 1;
 
   return (
     <header className="top-shell">
-      <div className="top-bar">
-        <div className="brand">
-          <BrandMark size={44} />
-          <div className="brand-text">
-            <div className="brand-title-row">
-              <h1>
-                The Farmer Was <em>Rewritten</em>
-              </h1>
-              <span className="edition-badge">Rust Edition</span>
-            </div>
-            <p className="brand-sub">
-              Program a farm in real Rust. Watch it work every shift.
-              {legacy > 0 && (
-                <span className="legacy-inline" title={`${legacy} Legacy star${legacy === 1 ? '' : 's'} earned through Rewrite`}>
-                  <Star size={12} fill="currentColor" /> Legacy ×{legacy}
-                </span>
-              )}
-            </p>
-          </div>
-        </div>
-        <div className="top-actions">
-          <button
-            type="button"
-            className={`rust-trail-btn ${academyComplete ? 'is-complete' : ''}`}
-            onClick={onOpenAcademy}
-            title={`Open Rust Trail Academy — ${academyDone}/35 lessons, ${academyXp} XP, rank ${academyRank}`}
-            aria-label={`Open Rust Trail Academy: ${academyDone} of 35 lessons complete, ${academyXp} XP, rank ${academyRank}`}
-          >
-            <span className="rust-trail-icon" aria-hidden="true">
-              <Route size={16} />
-            </span>
-            <span className="rust-trail-text">
-              <span className="rust-trail-title">Rust Trail</span>
-              <span className="rust-trail-sub">
-                {academyDone}/35 · {academyRank}
-              </span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`trials-btn ${trialsComplete ? 'is-complete' : ''}`}
-            onClick={onOpenTrials}
-            title={`Open Harvest Trials — ${trialsDone}/32 trials cleared, ${trialsPoints} circuit points, rank ${trialsRank}`}
-            aria-label={`Open Harvest Trials: ${trialsDone} of 32 trials cleared, ${trialsPoints} circuit points, rank ${trialsRank}`}
-          >
-            <span className="rust-trail-icon" aria-hidden="true">
-              <Trophy size={16} />
-            </span>
-            <span className="rust-trail-text">
-              <span className="rust-trail-title">Harvest Trials</span>
-              <span className="rust-trail-sub">
-                {trialsDone}/32 · {trialsRank}
-              </span>
-            </span>
-          </button>
-          <span className={`save-pill ${savedAt ? 'is-saved' : ''}`} aria-live="polite">
-            <span className="save-dot" />
-            {savedAt ? 'Autosaved locally' : 'Local save'}
-          </span>
-          <button
-            type="button"
-            className="ghost-btn trophies-btn"
-            onClick={onOpenTrophies}
-            title={`Open Trophies — ${trophyUnlocked} of ${trophyTotal} unlocked`}
-            aria-label={`Open Trophies: ${trophyUnlocked} of ${trophyTotal} unlocked`}
-          >
-            <Medal size={14} /> {trophyUnlocked}/{trophyTotal}
-          </button>
-          {legendary && (
-            <button
-              type="button"
-              className="ghost-btn rewrite-btn"
-              onClick={onRewrite}
-              disabled={active}
-              title="The Leaderboard has been bought — start a New Game+ with a Legacy star"
-            >
-              <Star size={14} fill="currentColor" /> Rewrite
-            </button>
-          )}
-          <button type="button" className="ghost-btn" onClick={onHelp}>
-            <HelpCircle size={15} /> How to play
-          </button>
-          <button type="button" className="ghost-btn" onClick={onNewGame} disabled={active}>
-            <RotateCcw size={14} /> New game
-          </button>
-          <button
-            type="button"
-            className="ghost-btn settings-btn"
-            onClick={onOpenSettings}
-            title="Settings — sound, replay speed, editor text, backup"
-            aria-label="Open settings"
-          >
-            <Settings size={15} />
-            <span className="settings-btn-label">Settings</span>
-          </button>
-        </div>
-      </div>
+      <h1 className="sr-only">
+        The Farmer Was Rewritten — Rust Edition{catalog.techs.length ? '' : ''}
+      </h1>
 
       <div className="resource-bar">
-        <div className="resource-bar-label">
-          <span>Silo</span>
-        </div>
         <div className="resource-list" role="list" aria-label="Farm resources">
           {resources.map((id) => {
             const amount = amountOf(state, id);
@@ -176,30 +103,159 @@ export function Header({
                 key={id}
                 role="listitem"
                 className={`resource-chip res-${id} ${amount === 0 ? 'is-empty' : ''}`}
-                title={def?.description ?? ITEM_NAMES[id]}
+                title={`${formatNumber(amount)} ${ITEM_NAMES[id]} — ${def?.description ?? ''}`}
               >
                 <span className="res-icon">
-                  <ItemGlyph id={id} size={17} />
+                  <ItemGlyph id={id} size={18} />
                 </span>
                 <span className="res-value">{formatNumber(amount)}</span>
-                <span className="res-name">{ITEM_NAMES[id]}</span>
+                <span className="sr-only">{ITEM_NAMES[id]}</span>
               </div>
             );
           })}
-          {resources.length <= 1 && (
-            <span className="resource-hint">
-              Cut wild grass for Hay, then spend it in Research to unlock Planting.
+        </div>
+      </div>
+
+      <div className="top-actions">
+        <button
+          type="button"
+          className={`corner-btn compiler-btn ${editorOpen ? 'is-active' : ''}`}
+          onClick={onToggleEditor}
+          title={editorOpen ? 'Hide compiler window' : 'Show compiler window'}
+          aria-label={editorOpen ? 'Hide compiler window' : 'Show compiler window'}
+          aria-pressed={editorOpen}
+        >
+          <Code2 size={15} />
+        </button>
+        <button
+          type="button"
+          className={`corner-btn road-btn ${researchOpen ? 'is-active' : ''}`}
+          onClick={onOpenResearch}
+          title="Research tree"
+          aria-label="Open research tree"
+          aria-pressed={researchOpen}
+        >
+          <FlaskConical size={15} />
+        </button>
+        <button
+          type="button"
+          className={`corner-btn guide-btn ${guideOpen ? 'is-active' : ''}`}
+          onClick={onOpenGuide}
+          title="Field guide"
+          aria-label="Open field guide"
+          aria-pressed={guideOpen}
+        >
+          <BookOpen size={15} />
+        </button>
+        <button
+          type="button"
+          className={`corner-btn api-btn ${apiOpen ? 'is-active' : ''}`}
+          onClick={onOpenApi}
+          title="Rust API"
+          aria-label="Open Rust API reference"
+          aria-pressed={apiOpen}
+        >
+          <Braces size={15} />
+        </button>
+        <button
+          type="button"
+          className={`corner-btn hints-btn ${hintsOpen ? 'is-active' : ''}`}
+          onClick={onToggleHints}
+          title="Guided tutorial"
+          aria-label="Toggle guided tutorial"
+          aria-pressed={hintsOpen}
+        >
+          <Lightbulb size={15} />
+        </button>
+        <button
+          type="button"
+          className={`rust-trail-btn ${academyComplete ? 'is-complete' : ''}`}
+          onClick={onOpenAcademy}
+          title={`Rust Trail Academy — ${academyDone}/35 lessons, ${academyXp} XP, rank ${academyRank}`}
+          aria-label={`Open Rust Trail Academy: ${academyDone} of 35 lessons complete, ${academyXp} XP, rank ${academyRank}`}
+        >
+          <Route size={15} />
+          <span className="rust-trail-text sr-only">
+            <span className="rust-trail-title">Rust Trail</span>{' '}
+            <span className="rust-trail-sub">
+              {academyDone}/35 · {academyRank}
             </span>
-          )}
-        </div>
-        <div className="silo-meta">
-          <span className="meta-pill" title="Current field dimensions">
-            Field {state.size}×{state.size}
           </span>
-          <span className="meta-pill" title="Research levels purchased">
-            Research {earned}/{total}
+        </button>
+        <button
+          type="button"
+          className={`trials-btn ${trialsComplete ? 'is-complete' : ''}`}
+          onClick={onOpenTrials}
+          title={`Harvest Trials — ${trialsDone}/32 trials cleared, ${trialsPoints} circuit points, rank ${trialsRank}`}
+          aria-label={`Open Harvest Trials: ${trialsDone} of 32 trials cleared, ${trialsPoints} circuit points, rank ${trialsRank}`}
+        >
+          <Trophy size={15} />
+          <span className="rust-trail-text sr-only">
+            <span className="rust-trail-title">Harvest Trials</span>{' '}
+            <span className="rust-trail-sub">
+              {trialsDone}/32 · {trialsRank}
+            </span>
           </span>
-        </div>
+        </button>
+        <button
+          type="button"
+          className="corner-btn ghost-btn trophies-btn"
+          onClick={onOpenTrophies}
+          title={`Trophies — ${trophyUnlocked} of ${trophyTotal} unlocked`}
+          aria-label={`Open Trophies: ${trophyUnlocked} of ${trophyTotal} unlocked`}
+        >
+          <Medal size={15} />
+          <span className="sr-only">
+            {trophyUnlocked}/{trophyTotal}
+          </span>
+        </button>
+        {legendary && (
+          <button
+            type="button"
+            className="corner-btn ghost-btn rewrite-btn"
+            onClick={onRewrite}
+            disabled={active}
+            title="Start a New Game+ with a Legacy star"
+            aria-label="Rewrite farm"
+          >
+            <Star size={15} fill="currentColor" />
+            <span className="sr-only">Rewrite</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className="corner-btn ghost-btn help-btn"
+          onClick={onHelp}
+          title="How to play"
+          aria-label="How to play"
+        >
+          <HelpCircle size={15} />
+          <span className="sr-only">How to play</span>
+        </button>
+        <button
+          type="button"
+          className="corner-btn ghost-btn new-game-btn"
+          onClick={onNewGame}
+          disabled={active}
+          title="New game"
+          aria-label="New game"
+        >
+          <RotateCcw size={15} />
+          <span className="sr-only">New game</span>
+        </button>
+        <button
+          type="button"
+          className="corner-btn ghost-btn settings-btn"
+          onClick={onOpenSettings}
+          title="Settings"
+          aria-label="Open settings"
+        >
+          <Settings size={15} />
+          <span className="sr-only">Settings</span>
+        </button>
+        <span className={`sr-only save-pill ${savedAt ? 'is-saved' : ''}`} aria-live="polite">
+          {savedAt ? 'Autosaved locally' : 'Local save'}
+        </span>
       </div>
     </header>
   );

@@ -990,6 +990,175 @@
   white-space: nowrap;
 }
 
+/* Interactive lesson/trial farm replay ----------------------------------- */
+.lesson-stage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+.lesson-stage-head {
+  margin-bottom: 0;
+  min-width: 0;
+}
+.lesson-stage-head h4 {
+  flex: none;
+}
+.lesson-stage-state {
+  display: inline-block;
+  min-width: 0;
+  max-width: 62%;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+.lesson-stage-viewport {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: clamp(250px, 34vh, 340px);
+  flex: none;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.lesson-stage-viewport .farm-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.lesson-stage-pill {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.lesson-stage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lesson-stage-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.lesson-stage-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(240, 222, 190, 0.045);
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+.lesson-stage-btn:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(240, 222, 190, 0.1);
+  border-color: var(--line-strong);
+}
+.lesson-stage-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.lesson-stage-speeds {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+}
+.lesson-stage-speed {
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+.lesson-stage-speed:hover {
+  color: var(--ink);
+  background: rgba(240, 222, 190, 0.08);
+}
+.lesson-stage-speed.is-active {
+  color: #2a1409;
+  border-color: var(--amber-line);
+  background: linear-gradient(180deg, #ffc890, #ef9a5c);
+}
+.lesson-stage-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.lesson-stage-progress {
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(240, 222, 190, 0.1);
+  overflow: hidden;
+}
+.lesson-stage-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--amber-deep), var(--amber-bright));
+  transition: width 80ms linear;
+}
+.lesson-stage-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--faint);
+}
+.lesson-stage-clock {
+  flex: none;
+  white-space: nowrap;
+}
+.lesson-stage-api {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Checklist --------------------------------------------------------------- */
 .academy-goals {
   list-style: none;
@@ -1482,6 +1651,9 @@
   .academy-editor-host {
     height: clamp(290px, 38vh, 400px);
   }
+  .lesson-stage-viewport {
+    height: clamp(270px, 36vh, 360px);
+  }
 }
 
 @media (max-width: 1100px) {
@@ -1596,6 +1768,12 @@
   .academy-editor-host {
     height: clamp(270px, 42vh, 350px);
   }
+  .lesson-stage-viewport {
+    height: clamp(240px, 38vh, 320px);
+  }
+  .lesson-stage-speeds {
+    margin-left: 0;
+  }
   .academy-editor-foot {
     gap: 7px;
   }
@@ -1647,6 +1825,9 @@
   .academy-solution-chevron,
   .academy-rank-bar > span,
   .academy-trail-bar > span,
+  .lesson-stage-progress > span,
+  .lesson-stage-btn,
+  .lesson-stage-speed,
   .academy-node,
   .academy-goal {
     transition: none;

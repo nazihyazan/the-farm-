@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -11,6 +11,7 @@ import {
   Lock,
   Search,
   Star,
+  X,
 } from 'lucide-react';
 import type { Catalog, GameState, TechDef, UnlockId } from '../types';
 import {
@@ -22,6 +23,7 @@ import {
   levelOf,
   missingPrereqs,
   totalResearchLevels,
+  visibleResources,
 } from '../game/format';
 import { GUIDE_CHAPTERS, guideProgress } from '../data/guide';
 import { API_GROUPS, API_TYPES, FIELD_RULES } from '../data/apiDocs';
@@ -40,6 +42,7 @@ interface Props {
   onTabChange: (tab: SidebarTab) => void;
   onBuy: (tech: UnlockId) => void;
   onLoadTemplate: (templateId: string) => void;
+  onClose?: () => void;
 }
 
 const CATEGORY_ORDER = ['Foundation', 'Crops', 'Automation', 'Frontier', 'Legacy'];
@@ -68,24 +71,27 @@ export function Sidebar({
   onTabChange,
   onBuy,
   onLoadTemplate,
+  onClose,
 }: Props) {
   const researchCount = earnedResearchLevels(committedState, catalog.techs);
   const researchTotal = totalResearchLevels(catalog.techs);
   const guide = guideProgress(committedState);
+  const isTree = tab === 'research';
 
   return (
-    <aside className="panel sidebar-panel" aria-label="Almanac">
+    <aside className={`panel sidebar-panel ${isTree ? 'research-tree-panel' : 'sidebar-window-panel'}`} aria-label="Almanac">
       <div className="sidebar-tabs" role="tablist" aria-label="Almanac sections">
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'research'}
-          className={`sidebar-tab ${tab === 'research' ? 'is-active' : ''}`}
+          className={`sidebar-tab tree-tab ${tab === 'research' ? 'is-active' : ''}`}
           onClick={() => onTabChange('research')}
+          title="Research tree"
         >
           <FlaskConical size={15} />
-          <span>Research</span>
-          <span className="sidebar-tab-count">
+          <span className="sr-only">Research</span>
+          <span className="sr-only sidebar-tab-count">
             {researchCount}/{researchTotal}
           </span>
         </button>
@@ -93,12 +99,13 @@ export function Sidebar({
           type="button"
           role="tab"
           aria-selected={tab === 'guide'}
-          className={`sidebar-tab ${tab === 'guide' ? 'is-active' : ''}`}
+          className={`sidebar-tab tree-tab ${tab === 'guide' ? 'is-active' : ''}`}
           onClick={() => onTabChange('guide')}
+          title="Field Guide"
         >
           <BookOpen size={15} />
-          <span>Field Guide</span>
-          <span className="sidebar-tab-count">
+          <span className="sr-only">Field Guide</span>
+          <span className="sr-only sidebar-tab-count">
             {guide.done}/{guide.total}
           </span>
         </button>
@@ -106,49 +113,92 @@ export function Sidebar({
           type="button"
           role="tab"
           aria-selected={tab === 'api'}
-          className={`sidebar-tab ${tab === 'api' ? 'is-active' : ''}`}
+          className={`sidebar-tab tree-tab ${tab === 'api' ? 'is-active' : ''}`}
           onClick={() => onTabChange('api')}
+          title="Rust API"
         >
           <Braces size={15} />
-          <span>Rust API</span>
+          <span className="sr-only">Rust API</span>
         </button>
+        {onClose && (
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            onClick={onClose}
+            title="Close window"
+            aria-label="Close window"
+          >
+            <X size={13} />
+          </button>
+        )}
       </div>
 
-      <div className="sidebar-scroll">
-        {tab === 'research' && (
-          <ResearchPanel
-            catalog={catalog}
-            shownState={shownState}
-            committedState={committedState}
-            active={active}
-            buying={buying}
-            onBuy={onBuy}
-          />
-        )}
-        {tab === 'guide' && (
-          <GuidePanel shownState={shownState} committedState={committedState} onLoadTemplate={onLoadTemplate} />
-        )}
-        {tab === 'api' && <ApiPanel />}
-      </div>
+      {isTree ? (
+        <ResearchTree
+          catalog={catalog}
+          shownState={shownState}
+          committedState={committedState}
+          active={active}
+          buying={buying}
+          onBuy={onBuy}
+        />
+      ) : (
+        <div className="sidebar-scroll">
+          {tab === 'guide' && (
+            <GuidePanel shownState={shownState} committedState={committedState} onLoadTemplate={onLoadTemplate} />
+          )}
+          {tab === 'api' && <ApiPanel />}
+        </div>
+      )}
     </aside>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Research
+// Research tree
 // ---------------------------------------------------------------------------
 
-function LevelPips({ level, max }: { level: number; max: number }) {
-  return (
-    <span className="level-pips" aria-label={`Level ${level} of ${max}`}>
-      {Array.from({ length: max }, (_, i) => (
-        <span key={i} className={`level-pip ${i < level ? 'is-filled' : ''} ${i === level && level < max ? 'is-next' : ''}`} />
-      ))}
-    </span>
-  );
+const TREE_ROW = 104;
+const TREE_STEP = 142;
+const TREE_NODE = 62;
+
+function layoutTechs(techs: TechDef[]) {
+  const map = new Map(techs.map((t) => [t.id, t]));
+  const depthCache = new Map<UnlockId, number>();
+  const depthOf = (tech: TechDef, seen: Set<UnlockId> = new Set()): number => {
+    if (depthCache.has(tech.id)) return depthCache.get(tech.id)!;
+    if (seen.has(tech.id)) return 0;
+    seen.add(tech.id);
+    let d = 0;
+    for (const p of tech.prerequisites) {
+      const parent = map.get(p.tech);
+      if (parent) d = Math.max(d, depthOf(parent, seen) + 1);
+    }
+    depthCache.set(tech.id, d);
+    return d;
+  };
+  const groups = new Map<number, TechDef[]>();
+  for (const tech of techs) {
+    const d = depthOf(tech);
+    const list = groups.get(d) ?? [];
+    list.push(tech);
+    groups.set(d, list);
+  }
+  const maxCount = Math.max(1, ...[...groups.values()].map((g) => g.length));
+  const maxDepth = Math.max(0, ...[...groups.keys()]);
+  const width = Math.max(980, maxCount * TREE_STEP + 170);
+  const height = 50 + (maxDepth + 1) * TREE_ROW + 170;
+  const pos = new Map<UnlockId, { x: number; y: number }>();
+  [...groups.entries()].forEach(([d, list]) => {
+    const start = (width - Math.max(0, list.length - 1) * TREE_STEP) / 2 - TREE_NODE / 2;
+    list.forEach((tech, i) => {
+      pos.set(tech.id, { x: start + i * TREE_STEP, y: 34 + d * TREE_ROW });
+    });
+  });
+  return { pos, width, height };
 }
 
-function ResearchPanel({
+function ResearchTree({
   catalog,
   shownState,
   committedState,
@@ -163,76 +213,99 @@ function ResearchPanel({
   buying: UnlockId | null;
   onBuy: (tech: UnlockId) => void;
 }) {
-  const earned = earnedResearchLevels(shownState, catalog.techs);
-  const total = totalResearchLevels(catalog.techs);
-  const grouped = CATEGORY_ORDER.map((category) => ({
-    category,
-    techs: catalog.techs.filter((t) => t.category === category),
-  })).filter((g) => g.techs.length > 0);
+  const [selectedId, setSelectedId] = useState<UnlockId>(() =>
+    catalog.techs.some((t) => t.id === 'plant') ? 'plant' : catalog.techs[0]?.id ?? 'plant',
+  );
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const layout = useMemo(() => layoutTechs(catalog.techs), [catalog.techs]);
+  const resources = visibleResources(committedState);
+
+  // Center the selected node (Planting by default) when the tree opens so
+  // the buy card is immediately reachable on narrow screens too.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const spot = layout.pos.get(selectedId);
+    if (!viewport || !spot) return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = spot.x + TREE_NODE / 2 - viewport.clientWidth / 2;
+      if (viewport.scrollWidth > viewport.clientWidth) {
+        viewport.scrollLeft = Math.max(0, Math.min(target, viewport.scrollWidth - viewport.clientWidth));
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+    // Only recenter when the tree first mounts, not on every selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
-    <div className="research-view">
-      <div className="research-intro">
-        <div className="research-intro-top">
-          <div>
-            <span className="eyebrow">Estate upgrades</span>
-            <h2>Research</h2>
-          </div>
-          <span className="research-fraction">
-            {earned} <small>/ {total} levels</small>
+    <div className="research-tree">
+      <div className="tree-resources" aria-label="Farm resources">
+        {resources.map((id) => (
+          <span key={id} className={`tree-resource res-${id} ${amountOf(shownState, id) === 0 ? 'is-empty' : ''}`} title={ITEM_NAMES[id]}>
+            <ItemGlyph id={id} size={18} />
+            <span>{formatNumber(amountOf(shownState, id))}</span>
           </span>
-        </div>
-        <p>
-          Spend what your drone harvests. Research applies immediately — and every topic is also callable from Rust with{' '}
-          <code>unlock(Unlock::…)</code>.
-        </p>
-        <div className="progress-track">
-          <span style={{ width: `${total ? (earned / total) * 100 : 0}%` }} />
-        </div>
+        ))}
       </div>
 
-      {active && (
-        <div className="research-notice">
-          <Lock size={13} /> Research is locked while a shift is playing. Pause and skip to the bell to invest.
-        </div>
-      )}
+      <div className="tree-viewport" ref={viewportRef}>
+        <div className="tree-canvas" style={{ width: layout.width, height: layout.height }}>
+          <svg className="tree-links" width={layout.width} height={layout.height} aria-hidden="true">
+            {catalog.techs.flatMap((tech) => {
+              const child = layout.pos.get(tech.id);
+              if (!child) return [];
+              return tech.prerequisites.flatMap((pre) => {
+                const parent = layout.pos.get(pre.tech);
+                if (!parent) return [];
+                const x1 = parent.x + TREE_NODE / 2;
+                const y1 = parent.y + TREE_NODE;
+                const x2 = child.x + TREE_NODE / 2;
+                const y2 = child.y;
+                const midY = (y1 + y2) / 2;
+                return [
+                  <path
+                    key={`${pre.tech}-${tech.id}`}
+                    d={`M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`}
+                    fill="none"
+                    stroke="rgba(190, 206, 210, 0.62)"
+                    strokeWidth="2"
+                  />,
+                ];
+              });
+            })}
+          </svg>
 
-      {grouped.map(({ category, techs }) => (
-        <div key={category} className="tech-group">
-          <div className="tech-group-head">
-            <span className={`group-mark group-${CATEGORY_CLASS[category] ?? 'foundation'}`} />
-            <h3>{category}</h3>
-            <span className="group-count">{techs.length}</span>
-          </div>
-          <div className="tech-list">
-            {techs.map((tech) => (
-              <TechCard
+          {catalog.techs.map((tech) => {
+            const spot = layout.pos.get(tech.id);
+            if (!spot) return null;
+            return (
+              <TreeTechCard
                 key={tech.id}
                 tech={tech}
+                x={spot.x}
+                y={spot.y}
+                selected={selectedId === tech.id}
+                onSelect={() => setSelectedId(tech.id)}
                 liveState={shownState}
                 buyState={committedState}
                 active={active}
                 buying={buying}
                 onBuy={onBuy}
               />
-            ))}
-          </div>
+            );
+          })}
         </div>
-      ))}
-
-      <div className="research-footnote">
-        <Star size={14} />
-        <span>
-          Buying The Leaderboard earns a permanent Legacy star through <strong>Rewrite</strong>. Costs and effects are validated
-          by the Rust runtime.
-        </span>
       </div>
     </div>
   );
 }
 
-function TechCard({
+function TreeTechCard({
   tech,
+  x,
+  y,
+  selected,
+  onSelect,
   liveState,
   buyState,
   active,
@@ -240,6 +313,10 @@ function TechCard({
   onBuy,
 }: {
   tech: TechDef;
+  x: number;
+  y: number;
+  selected: boolean;
+  onSelect: () => void;
   liveState: GameState;
   buyState: GameState;
   active: boolean;
@@ -257,83 +334,100 @@ function TechCard({
   const canBuy = !!nextDef && missing.length === 0 && affordable && !active && buying === null;
   const stateClass = maxed ? 'is-maxed' : missing.length > 0 ? 'is-locked' : affordable ? 'is-affordable' : 'is-owned';
   const categoryClass = CATEGORY_CLASS[tech.category] ?? 'foundation';
+  const popUp = y > 330;
 
   return (
-    <article className={`tech-card ${stateClass}`} title={tech.description}>
-      <div className="tech-top">
-        <span className={`tech-icon cat-${categoryClass}`}>
-          <TechGlyph icon={tech.icon} size={20} />
+    <article
+      className={`tech-card tree-node ${stateClass} ${selected ? 'is-selected' : ''} cat-${categoryClass}`}
+      style={{ left: x, top: y }}
+      title={`${tech.name} — ${tech.tagline}`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+    >
+      <h4 className="sr-only">{tech.name}</h4>
+      <div className={`tree-node-box cat-${categoryClass}`}>
+        <TechGlyph icon={tech.icon} size={25} />
+        <span className="tree-node-level">
+          {buyLevel}/{tech.max_level}
         </span>
-        <div className="tech-name-block">
-          <div className="tech-name-row">
-            <h4>{tech.name}</h4>
-            <span className="tech-level">
-              {buyLevel}/{tech.max_level}
-            </span>
-          </div>
-          <p className="tech-tagline">{tech.tagline}</p>
-        </div>
-        <LevelPips level={liveLevel} max={tech.max_level} />
+        {liveLevel !== buyLevel && <span className="tree-node-live" />}
       </div>
 
-      <p className="tech-note">
-        {nextDef ? nextDef.note : lastDef.note}
-        {maxed && <span className="tech-note-done"> — complete</span>}
-      </p>
-
-      {!maxed && missing.length > 0 && (
-        <div className="tech-locked-row">
-          <Lock size={12} />
-          <span>Requires {missing.join(' · ')}</span>
-        </div>
-      )}
-
-      {nextDef && missing.length === 0 && (
-        <div className="tech-buy-row">
-          <div className="cost-chips">
-            {nextDef.cost.map((c) => {
-              const have = amountOf(buyState, c.item);
-              const short = have < c.amount;
-              return (
-                <span
-                  key={c.item}
-                  className={`cost-chip item-${c.item} ${short ? 'is-short' : 'is-ok'}`}
-                  title={`${formatNumber(c.amount)} ${ITEM_NAMES[c.item]} needed · you have ${formatNumber(have)}`}
-                >
-                  <ItemGlyph id={c.item} size={13} />
-                  <span>{formatNumber(c.amount)}</span>
-                </span>
-              );
-            })}
+      {selected && (
+        <div className={`tree-pop ${popUp ? 'is-up' : ''}`} onClick={(e) => e.stopPropagation()}>
+          <div className="tree-pop-head">
+            <strong>{tech.name}</strong>
+            <span>{buyLevel}/{tech.max_level}</span>
           </div>
-          <button
-            type="button"
-            className="buy-btn"
-            disabled={!canBuy}
-            onClick={() => onBuy(tech.id)}
-          >
-            {busyHere ? (
-              <>
-                <span className="spinner dark" /> Buying…
-              </>
-            ) : active ? (
-              'Shift running'
-            ) : missing.length > 0 ? (
-              'Locked'
-            ) : affordable ? (
-              <>
-                Research <ArrowRight size={13} />
-              </>
-            ) : (
-              'Need more'
-            )}
-          </button>
-        </div>
-      )}
-
-      {maxed && (
-        <div className="tech-complete-row">
-          <Check size={14} /> Researched to maximum
+          <p className="tree-pop-tag">{tech.tagline}</p>
+          <p className="tree-pop-note">
+            {nextDef ? nextDef.note : lastDef.note}
+            {maxed && <span className="tech-note-done"> — complete</span>}
+          </p>
+          {!maxed && missing.length > 0 && (
+            <div className="tech-locked-row">
+              <Lock size={12} />
+              <span>Requires {missing.join(' · ')}</span>
+            </div>
+          )}
+          {nextDef && missing.length === 0 && (
+            <div className="tech-buy-row">
+              <div className="cost-chips">
+                {nextDef.cost.map((c) => {
+                  const have = amountOf(buyState, c.item);
+                  const short = have < c.amount;
+                  return (
+                    <span
+                      key={c.item}
+                      className={`cost-chip item-${c.item} ${short ? 'is-short' : 'is-ok'}`}
+                      title={`${formatNumber(c.amount)} ${ITEM_NAMES[c.item]} needed · you have ${formatNumber(have)}`}
+                    >
+                      <ItemGlyph id={c.item} size={13} />
+                      <span>{formatNumber(c.amount)}</span>
+                    </span>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="buy-btn"
+                disabled={!canBuy}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onBuy(tech.id);
+                }}
+              >
+                {busyHere ? (
+                  <>
+                    <span className="spinner dark" /> Buying…
+                  </>
+                ) : active ? (
+                  'Shift running'
+                ) : missing.length > 0 ? (
+                  'Locked'
+                ) : affordable ? (
+                  <>
+                    Research <ArrowRight size={13} />
+                  </>
+                ) : (
+                  'Need more'
+                )}
+              </button>
+            </div>
+          )}
+          {maxed && (
+            <div className="tech-complete-row">
+              <Check size={14} /> Researched to maximum
+            </div>
+          )}
         </div>
       )}
     </article>
@@ -352,6 +446,7 @@ function GuidePanel({
   shownState: GameState;
   committedState: GameState;
   onLoadTemplate: (templateId: string) => void;
+  onClose?: () => void;
 }) {
   const done = guideProgress(shownState);
   const currentIndex = GUIDE_CHAPTERS.findIndex((c) => !safeGoal(c, committedState));

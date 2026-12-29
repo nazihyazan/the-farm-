@@ -52,6 +52,7 @@ import {
   type ToastTone,
 } from './components/Overlays';
 import { BrandMark } from './icons';
+import { tutorialProgress } from './data/tutorial';
 
 type Phase = 'idle' | 'playing' | 'paused';
 
@@ -190,6 +191,15 @@ export default function App() {
   const [lastShiftDone, setLastShiftDone] = useState(false);
 
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('research');
+  const [editorOpen, setEditorOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(() => {
+    try {
+      return localStorage.getItem(INTRO_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [buying, setBuying] = useState<UnlockId | null>(null);
   const buyingRef = useRef<UnlockId | null>(null);
   buyingRef.current = buying;
@@ -346,6 +356,7 @@ export default function App() {
 
   const closeIntro = useCallback(() => {
     setIntroOpen(false);
+    setTutorialOpen(true);
     try {
       localStorage.setItem(INTRO_KEY, '1');
     } catch {
@@ -564,14 +575,22 @@ export default function App() {
   );
 
   const handleTutorialResearch = useCallback(() => {
+    setSidebarOpen(true);
     setSidebarTab('research');
-    pushToast('info', 'Buy Planting for 8 Hay in Research to unlock plant().');
-    window.requestAnimationFrame(() => {
-      if (window.matchMedia('(max-width: 1020px)').matches) {
-        document.querySelector('.sidebar-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    });
+    pushToast('info', 'Buy Planting for 8 Hay in the research tree to unlock plant().');
   }, [pushToast]);
+
+  const togglePanel = useCallback(
+    (tab: SidebarTab) => {
+      if (sidebarOpen && sidebarTab === tab) {
+        setSidebarOpen(false);
+      } else {
+        setSidebarTab(tab);
+        setSidebarOpen(true);
+      }
+    },
+    [sidebarOpen, sidebarTab],
+  );
 
   // -------------------------------------------------------------------------
   // Rust Trail Academy (isolated from the farm save)
@@ -774,6 +793,8 @@ export default function App() {
   const shiftsDone = state.stats.shifts ?? 0;
   const shiftNumber = active ? shiftsDone + 1 : Math.max(1, shiftsDone);
   const locked = phase !== 'idle' || compiling;
+  const tutorialComplete = tutorialProgress(state).complete;
+  const tutorialShown = tutorialOpen || tutorialComplete;
 
   return (
     <div className="app-shell" data-season={season}>
@@ -803,9 +824,20 @@ export default function App() {
         trophyUnlocked={trophyUnlocked}
         trophyTotal={trophyTotal}
         onOpenSettings={openSettings}
+        editorOpen={editorOpen}
+        onToggleEditor={() => setEditorOpen((v) => !v)}
+        researchOpen={sidebarOpen && sidebarTab === 'research'}
+        guideOpen={sidebarOpen && sidebarTab === 'guide'}
+        apiOpen={sidebarOpen && sidebarTab === 'api'}
+        onOpenResearch={() => togglePanel('research')}
+        onOpenGuide={() => togglePanel('guide')}
+        onOpenApi={() => togglePanel('api')}
+        hintsOpen={tutorialShown}
+        onToggleHints={() => setTutorialOpen((v) => !v)}
       />
 
-      <main className="workspace">
+      <main className={`workspace ${editorOpen ? 'has-editor' : 'no-editor'} ${sidebarOpen ? 'has-sidebar' : 'no-sidebar'}`}>
+        {editorOpen && (
         <EditorPanel
           code={code}
           onCodeChange={handleCodeChange}
@@ -826,7 +858,9 @@ export default function App() {
           consoleTab={consoleTab}
           onConsoleTab={setConsoleTab}
           hasStdout={hasStdout}
+          onClose={() => setEditorOpen(false)}
         />
+        )}
 
         <FarmPanel
           fieldSize={shownState.size}
@@ -850,8 +884,11 @@ export default function App() {
           onTutorialLoad={handleTutorialLoad}
           onTutorialResearch={handleTutorialResearch}
           onTutorialAcademy={openAcademy}
+          tutorialOpen={tutorialShown}
+          onCloseTutorial={() => setTutorialOpen(false)}
         />
 
+        {sidebarOpen && (
         <Sidebar
           catalog={catalog}
           shownState={shownState}
@@ -862,7 +899,9 @@ export default function App() {
           onTabChange={setSidebarTab}
           onBuy={handleBuy}
           onLoadTemplate={handleLoadTemplate}
+          onClose={() => setSidebarOpen(false)}
         />
+        )}
       </main>
 
       {introOpen && <IntroModal onClose={closeIntro} />}
@@ -884,6 +923,7 @@ export default function App() {
           onComplete={handleAcademyComplete}
           onResetProgress={handleAcademyReset}
           onClose={closeAcademy}
+          season={season}
         />
       )}
 
@@ -894,6 +934,7 @@ export default function App() {
           onMedal={handleTrialMedal}
           onResetProgress={handleTrialsReset}
           onClose={closeTrials}
+          season={season}
         />
       )}
 

@@ -8,6 +8,7 @@ import {
   Play,
   Sprout,
   Target,
+  X,
 } from 'lucide-react';
 import type { GameState } from '../types';
 import { tutorialPhaseLabel, tutorialProgress, type TutorialStep } from '../data/tutorial';
@@ -18,6 +19,7 @@ interface Props {
   onLoadStep: (code: string, run: boolean) => void;
   onOpenResearch: () => void;
   onOpenAcademy: () => void;
+  onClose?: () => void;
 }
 
 function Pips({
@@ -45,7 +47,7 @@ function Pips({
   );
 }
 
-export function TutorialCoach({ state, busy, onLoadStep, onOpenResearch, onOpenAcademy }: Props) {
+export function TutorialCoach({ state, busy, onLoadStep, onOpenResearch, onOpenAcademy, onClose }: Props) {
   const { steps, completed, done, total, currentIndex, complete } = tutorialProgress(state);
 
   if (complete) {
@@ -92,6 +94,11 @@ export function TutorialCoach({ state, busy, onLoadStep, onOpenResearch, onOpenA
           Step {done + 1} of {total}
         </span>
         <Pips steps={steps} completed={completed} currentIndex={currentIndex} />
+        {onClose && (
+          <button type="button" className="coach-close-btn" onClick={onClose} aria-label="Close tutorial" title="Close tutorial">
+            <X size={13} />
+          </button>
+        )}
       </div>
 
       <div className="coach-main">

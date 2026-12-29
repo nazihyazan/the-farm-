@@ -57,7 +57,7 @@ interface Props {
   onRun: () => void;
   /** Locks editing while a shift replay is active. */
   locked?: boolean;
-  /** Sampled execution state, polled every animation frame while locked. */
+  /** Sampled execution state, polled every animation frame when provided. */
   getExec?: () => ExecSnapshot | null;
 }
 
@@ -395,9 +395,12 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     }
   }, [locked]);
 
-  // Poll the active replay every frame and paint execution decorations.
+  // Poll the replay engine every frame and paint execution decorations.
+  // Replays in lessons/trials keep the editor editable, so polling follows
+  // the presence of `getExec` rather than the lock flag.
+  const hasExec = Boolean(getExec);
   useEffect(() => {
-    if (!locked) return;
+    if (!hasExec) return;
     let raf = 0;
     const tick = () => {
       const view = viewRef.current;
@@ -413,7 +416,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [locked]);
+  }, [hasExec]);
 
   useImperativeHandle(ref, () => ({
     focus: () => viewRef.current?.focus(),

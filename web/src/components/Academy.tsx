@@ -25,7 +25,10 @@ import type { Catalog, RunResponse } from '../types';
 import { runProgram } from '../api';
 import { BrandMark } from '../icons';
 import { CodeEditor, type CodeEditorHandle } from './CodeEditor';
+import { LessonStage } from './LessonStage';
 import { PlotChips, RunOutput, inlineCode } from './LessonBits';
+import type { ReplayEngine } from '../game/replay';
+import type { Season } from '../game/seasons';
 import {
   ACADEMY_CHAPTERS,
   ACADEMY_LESSONS,
@@ -48,6 +51,7 @@ interface AcademyProps {
   onComplete: (lessonId: string) => void;
   onResetProgress: () => void;
   onClose: () => void;
+  season?: Season;
 }
 
 interface Attempt {
@@ -60,7 +64,7 @@ interface Attempt {
 // Academy shell
 // ---------------------------------------------------------------------------
 
-export function Academy({ catalog, completedIds, onComplete, onResetProgress, onClose }: AcademyProps) {
+export function Academy({ catalog, completedIds, onComplete, onResetProgress, onClose, season = 'summer' }: AcademyProps) {
   const initialIdRef = useRef<string>('');
   if (!initialIdRef.current) {
     const summary = academyProgress(completedIds);
@@ -70,6 +74,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<CodeEditorHandle | null>(null);
+  const engineRef = useRef<ReplayEngine | null>(null);
   const codeRef = useRef('');
   const completedRef = useRef(completedIds);
   completedRef.current = completedIds;
@@ -173,6 +178,11 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
   const handleCodeChange = useCallback((next: string) => {
     codeRef.current = next;
     setCode(next);
+  }, []);
+
+  const getExec = useCallback(() => {
+    const eng = engineRef.current;
+    return eng && eng.active ? eng.execSnapshot() : null;
   }, []);
 
   const runLesson = useCallback(async () => {
@@ -567,6 +577,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
                     value={code}
                     onChange={handleCodeChange}
                     onRun={runLesson}
+                    getExec={getExec}
                   />
                 </div>
                 <footer className="academy-editor-foot">
@@ -593,6 +604,16 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
               </section>
 
               <div className="academy-side">
+                <LessonStage
+                  key={lesson.id}
+                  startState={trainingStart}
+                  response={attempt?.response ?? null}
+                  engineRef={engineRef}
+                  busy={running}
+                  idleHint="Run lesson to compile Rust and watch the farm."
+                  season={season}
+                />
+
                 <section className="academy-card academy-goals-card" aria-label="Lesson checklist">
                   <header className="academy-card-head">
                     <ListChecks size={14} />

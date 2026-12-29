@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import {
   BookMarked,
   ChevronDown,
@@ -38,6 +38,7 @@ interface Props {
   consoleTab: 'log' | 'output';
   onConsoleTab: (tab: 'log' | 'output') => void;
   hasStdout: boolean;
+  onClose?: () => void;
 }
 
 /** Filled play triangle with a step bar, matching the reference Step control. */
@@ -85,11 +86,85 @@ export function EditorPanel({
   consoleTab,
   onConsoleTab,
   hasStdout,
+  onClose,
 }: Props) {
   const editorRef = useRef<CodeEditorHandle | null>(null);
   const consoleBodyRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
+    try {
+      const raw = localStorage.getItem('rewritten-compiler-pos-v1');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown };
+      if (typeof parsed.x === 'number' && typeof parsed.y === 'number') return { x: parsed.x, y: parsed.y };
+    } catch {
+      // Storage unavailable: the compiler uses its default corner.
+    }
+    return null;
+  });
+  const [dragging, setDragging] = useState(false);
+  const [showConsole, setShowConsole] = useState(false);
+
+  // Keep the floating compiler inside the viewport when the window changes.
+  useEffect(() => {
+    if (!pos) return;
+    const clamp = () => {
+      const panel = panelRef.current;
+      const parent = panel?.offsetParent as HTMLElement | null;
+      if (!panel || !parent) return;
+      const pr = parent.getBoundingClientRect();
+      const nextX = Math.min(Math.max(0, pos.x), Math.max(0, pr.width - panel.offsetWidth));
+      const nextY = Math.min(Math.max(0, pos.y), Math.max(0, pr.height - panel.offsetHeight));
+      if (nextX !== pos.x || nextY !== pos.y) setPos({ x: nextX, y: nextY });
+    };
+    clamp();
+    window.addEventListener('resize', clamp);
+    return () => window.removeEventListener('resize', clamp);
+  }, [pos]);
+
+  const handleHeadPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    if (window.matchMedia('(max-width: 760px)').matches) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button, summary, a, input, textarea, select, [role="button"]')) return;
+    const parent = panel.offsetParent as HTMLElement | null;
+    if (!parent) return;
+    const rect = panel.getBoundingClientRect();
+    const pr = parent.getBoundingClientRect();
+    const grabX = e.clientX - rect.left;
+    const grabY = e.clientY - rect.top;
+    const width = panel.offsetWidth;
+    const height = panel.offsetHeight;
+    e.preventDefault();
+    setDragging(true);
+    document.body.classList.add('is-dragging-compiler');
+    const onMove = (ev: PointerEvent) => {
+      const x = Math.min(Math.max(0, ev.clientX - pr.left - grabX), Math.max(0, pr.width - width));
+      const y = Math.min(Math.max(0, ev.clientY - pr.top - grabY), Math.max(0, pr.height - height));
+      setPos({ x: Math.round(x), y: Math.round(y) });
+    };
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.classList.remove('is-dragging-compiler');
+      setDragging(false);
+      const x = Math.min(Math.max(0, ev.clientX - pr.left - grabX), Math.max(0, pr.width - width));
+      const y = Math.min(Math.max(0, ev.clientY - pr.top - grabY), Math.max(0, pr.height - height));
+      const next = { x: Math.round(x), y: Math.round(y) };
+      setPos(next);
+      try {
+        localStorage.setItem('rewritten-compiler-pos-v1', JSON.stringify(next));
+      } catch {
+        // Storage unavailable: position lasts for this session.
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   const errorDiags = diagnostics.filter(
     (d) => d.level === 'error' && !/^aborting due to/.test(d.message) && !/^For more information/.test(d.message),
@@ -126,8 +201,13 @@ export function EditorPanel({
   };
 
   return (
-    <section className="panel studio-panel" aria-label="Code studio">
-      <div className="studio-head">
+    <section
+      ref={panelRef}
+      className={`panel studio-panel ${dragging ? 'is-dragging' : ''}`}
+      aria-label="Code studio"
+      style={pos ? { left: pos.x, top: pos.y } : undefined}
+    >
+      <div className="studio-head" onPointerDown={handleHeadPointerDown}>
         <div className="file-tab">
           <span className="file-dot" />
           <span className="file-name">program.rs</span>
@@ -239,6 +319,27 @@ export function EditorPanel({
               </div>
             )}
           </div>
+          <button
+            type="button"
+            className={`icon-btn console-toggle-btn ${showConsole ? 'is-active' : ''}`}
+            onClick={() => setShowConsole((v) => !v)}
+            title="Toggle output console"
+            aria-label="Toggle output console"
+            aria-pressed={showConsole}
+          >
+            <Terminal size={14} />
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              className="icon-btn window-close-btn"
+              onClick={onClose}
+              title="Close compiler window"
+              aria-label="Close compiler window"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -317,6 +418,7 @@ export function EditorPanel({
         </div>
       )}
 
+      {showConsole && (
       <div className="console-panel">
         <div className="console-tabs" role="tablist">
           <button
@@ -384,6 +486,7 @@ export function EditorPanel({
           )}
         </div>
       </div>
+      )}
 
     </section>
   );
