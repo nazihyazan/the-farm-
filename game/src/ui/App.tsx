@@ -437,7 +437,7 @@ export function App() {
                   </>
                 ) : null;
               })()}
-              <button onClick={() => setPanel("solution")}>📖 Show the solution</button>
+              <button onClick={() => setPanel("solution")}>Show the solution →</button>
             </div>
           )}
 
