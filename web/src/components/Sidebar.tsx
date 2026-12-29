@@ -267,7 +267,7 @@ function ResearchTree({
                     key={`${pre.tech}-${tech.id}`}
                     d={`M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`}
                     fill="none"
-                    stroke="rgba(190, 206, 210, 0.62)"
+                    stroke="rgba(241, 224, 185, 0.55)"
                     strokeWidth="2"
                   />,
                 ];

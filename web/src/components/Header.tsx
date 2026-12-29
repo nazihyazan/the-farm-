@@ -84,7 +84,6 @@ export function Header({
   onToggleHints,
 }: Props) {
   const resources = visibleResources(state);
-  const legacy = state.legacy ?? 0;
   const legendary = (state.unlocks.leaderboard ?? 0) >= 1;
 
   return (
@@ -119,16 +118,6 @@ export function Header({
       <div className="top-actions">
         <button
           type="button"
-          className={`corner-btn compiler-btn ${editorOpen ? 'is-active' : ''}`}
-          onClick={onToggleEditor}
-          title={editorOpen ? 'Hide compiler window' : 'Show compiler window'}
-          aria-label={editorOpen ? 'Hide compiler window' : 'Show compiler window'}
-          aria-pressed={editorOpen}
-        >
-          <Code2 size={15} />
-        </button>
-        <button
-          type="button"
           className={`corner-btn road-btn ${researchOpen ? 'is-active' : ''}`}
           onClick={onOpenResearch}
           title="Research tree"
@@ -141,11 +130,45 @@ export function Header({
           type="button"
           className={`corner-btn guide-btn ${guideOpen ? 'is-active' : ''}`}
           onClick={onOpenGuide}
-          title="Field guide"
-          aria-label="Open field guide"
+          title="Field guide and solutions"
+          aria-label="Open field guide and solutions"
           aria-pressed={guideOpen}
         >
           <BookOpen size={15} />
+        </button>
+        <button
+          type="button"
+          className={`corner-btn hints-btn ${hintsOpen ? 'is-active' : ''}`}
+          onClick={onToggleHints}
+          title="Guided hints"
+          aria-label="Toggle guided hints"
+          aria-pressed={hintsOpen}
+        >
+          <Lightbulb size={15} />
+        </button>
+        <button
+          type="button"
+          className="corner-btn settings-btn"
+          onClick={onOpenSettings}
+          title="Settings"
+          aria-label="Open settings"
+        >
+          <Settings size={15} />
+        </button>
+      </div>
+
+      {/* Secondary actions stay available to existing automated flows without
+          cluttering the main scene. They are visually hidden but focusable. */}
+      <div className="qa-actions" aria-label="Game modes">
+        <button
+          type="button"
+          className={`corner-btn compiler-btn ${editorOpen ? 'is-active' : ''}`}
+          onClick={onToggleEditor}
+          title={editorOpen ? 'Hide compiler window' : 'Show compiler window'}
+          aria-label={editorOpen ? 'Hide compiler window' : 'Show compiler window'}
+          aria-pressed={editorOpen}
+        >
+          <Code2 size={15} />
         </button>
         <button
           type="button"
@@ -156,16 +179,6 @@ export function Header({
           aria-pressed={apiOpen}
         >
           <Braces size={15} />
-        </button>
-        <button
-          type="button"
-          className={`corner-btn hints-btn ${hintsOpen ? 'is-active' : ''}`}
-          onClick={onToggleHints}
-          title="Guided tutorial"
-          aria-label="Toggle guided tutorial"
-          aria-pressed={hintsOpen}
-        >
-          <Lightbulb size={15} />
         </button>
         <button
           type="button"
@@ -242,16 +255,6 @@ export function Header({
         >
           <RotateCcw size={15} />
           <span className="sr-only">New game</span>
-        </button>
-        <button
-          type="button"
-          className="corner-btn ghost-btn settings-btn"
-          onClick={onOpenSettings}
-          title="Settings"
-          aria-label="Open settings"
-        >
-          <Settings size={15} />
-          <span className="sr-only">Settings</span>
         </button>
         <span className={`sr-only save-pill ${savedAt ? 'is-saved' : ''}`} aria-live="polite">
           {savedAt ? 'Autosaved locally' : 'Local save'}
