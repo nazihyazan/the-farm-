@@ -91,7 +91,11 @@ export function App() {
   const [frameIndex, setFrameIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [panel, setPanel] = useState<PanelId | null>(null);
+  // Several windows can be open at once; each dock icon toggles its own window.
+  const [panels, setPanels] = useState<PanelId[]>([]);
+  const openPanel = (id: PanelId) => setPanels((list) => (list.includes(id) ? list : [...list, id]));
+  const togglePanel = (id: PanelId) => setPanels((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
+  const closePanel = (id: PanelId) => setPanels((list) => list.filter((x) => x !== id));
   const [muted, setMutedState] = useState(isMuted());
   const [stats, setStats] = useState<PlayStats>(() => ({ ...EMPTY_STATS, ...load<Partial<PlayStats>>(STATS_KEY, {}) }));
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -204,7 +208,7 @@ export function App() {
   // Escape closes any open panel.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPanel(null);
+      if (e.key === "Escape") setPanels([]);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -298,7 +302,7 @@ export function App() {
 
   const goTo = (i: number) => {
     setIndex(i);
-    setPanel(null);
+    setPanels([]);
   };
 
   const codeState = complete ? "won" : errorDiags.length ? "bad" : result?.ok ? "good" : "";
@@ -375,8 +379,8 @@ export function App() {
         {DOCK.map((d) => (
           <button
             key={d.id}
-            className={`dock-btn ${panel === d.id ? "active" : ""}`}
-            onClick={() => setPanel(panel === d.id ? null : d.id)}
+            className={`dock-btn ${panels.includes(d.id) ? "active" : ""}`}
+            onClick={() => togglePanel(d.id)}
             disabled={d.id === "replay" && frames.length < 2}
             title={d.label}
           >
@@ -386,11 +390,12 @@ export function App() {
         ))}
       </nav>
 
-      {panel && (
+      <div className="panel-stack">
+      {panels.map((panel) => (
         <div className={`panel spread ${panel === "hint" ? "float" : ""}`} key={panel} role="dialog">
           <header>
             <b>{DOCK.find((d) => d.id === panel)?.label}</b>
-            <button className="x" onClick={() => setPanel(null)} aria-label="Close">✕</button>
+            <button className="x" onClick={() => closePanel(panel)} aria-label="Close">✕</button>
           </header>
 
           {panel === "lessons" && (
@@ -437,7 +442,7 @@ export function App() {
                   </>
                 ) : null;
               })()}
-              <button onClick={() => setPanel("solution")}>Show the solution →</button>
+              <button onClick={() => openPanel("solution")}>Show the solution →</button>
             </div>
           )}
 
@@ -586,7 +591,8 @@ export function App() {
             </div>
           )}
         </div>
-      )}
+      ))}
+      </div>
     </div>
   );
 }

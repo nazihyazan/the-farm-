@@ -393,3 +393,11 @@ button:active:not(:disabled) {
   from { opacity: 0; transform: translateY(-12px) scale(.96); }
   to { opacity: 1; transform: none; }
 }
+
+/* Several windows open at once, stacked in the top-right corner under the icon row. */
+.panel-stack {
+  position: fixed; top: 70px; right: 14px; z-index: 15; width: min(420px, 40vw);
+  display: flex; flex-direction: column; gap: 10px;
+  max-height: calc(100vh - 90px); overflow-y: auto;
+}
+.panel-stack .panel { position: relative; top: auto; right: auto; bottom: auto; left: auto; width: 100%; max-height: none; }
