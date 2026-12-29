@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Layout mockup: 3D map with floating windows</title>
+<style>
+  /* Mockup only: shows where the floating windows and corner buttons sit over the 3D map. */
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+  .map {
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse at 50% 35%, #c9e9a0 0%, #7fc35a 45%, #4f9a3c 80%);
+  }
+  /* Stand-in for the 3D board: a grid of tiles with a stone-edged plot. */
+  .board {
+    position: absolute; left: 50%; top: 52%; width: 620px; height: 360px;
+    transform: translate(-50%, -50%) perspective(900px) rotateX(38deg);
+    background:
+      repeating-linear-gradient(90deg, rgba(90,50,20,.55) 0 2px, transparent 2px 76px),
+      repeating-linear-gradient(0deg, rgba(90,50,20,.55) 0 2px, transparent 2px 60px),
+      linear-gradient(#9a6b3c, #7a4f28);
+    border: 10px solid #5b3a1e; border-radius: 6px;
+    box-shadow: 0 30px 60px rgba(0,0,0,.35);
+  }
+
+  /* Corner buttons: one icon each. Clicking one opens its window; the same button closes it. */
+  .corner {
+    position: fixed; top: 14px; right: 14px; display: flex; gap: 8px; z-index: 5;
+  }
+  .corner button, .corner-left button {
+    width: 40px; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25);
+    background: rgba(20,28,40,.78); color: #e8f1ff; font-size: 18px; cursor: pointer;
+    box-shadow: 0 6px 16px rgba(0,0,0,.3);
+  }
+  .corner button.on { background: #2e7d4f; border-color: #8fe0a8; }
+  .corner-left { position: fixed; top: 14px; left: 14px; display: flex; gap: 8px; z-index: 5; }
+
+  /* Floating window: title bar with the three colour buttons, then the body. */
+  .win {
+    position: fixed; z-index: 4; background: rgba(12,18,28,.94);
+    border: 1px solid rgba(143,224,168,.5); border-radius: 12px; color: #e8f1ff;
+    box-shadow: 0 18px 40px rgba(0,0,0,.45); min-width: 280px;
+  }
+  .win-head {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    border-bottom: 1px solid rgba(255,255,255,.1); font-size: 13px; color: #b9c8dd;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .dot.r { background: #e5533d; } .dot.y { background: #f2b33d; } .dot.g { background: #4cc46a; }
+  .win-head .title { margin-left: 6px; flex: 1; }
+  .win-body { padding: 12px; font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.5; }
+  .code { color: #d9e6f5; white-space: pre; }
+  .kw { color: #f2a25c; } .fn { color: #7fd0ff; } .num { color: #c5e88a; }
+  .sol { color: #8fe0a8; }
+
+  /* Hint and solution: a small chip that expands into the window. */
+  .win.hint { left: 14px; top: 70px; width: 300px; }
+  .win.code-win { right: 14px; bottom: 90px; width: 440px; }
+  .win.collapsed { display: none; }
+
+  /* Bottom bar stays only as a short status line. */
+  .status {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+    background: rgba(12,18,28,.85); color: #cfe0f5; padding: 8px 16px; border-radius: 10px; font-size: 13px;
+  }
+</style>
+</head>
+<body>
+  <div class="map"><div class="board"></div></div>
+
+  <div class="corner-left">
+    <button title="Lessons" class="on">☰</button>
+    <button title="Hint and solution">💡</button>
+    <button title="Goals">✓</button>
+  </div>
+
+  <div class="corner">
+    <button title="Replay">▶</button>
+    <button title="Hats">🎩</button>
+    <button title="Settings">⚙</button>
+  </div>
+
+  <div class="win hint">
+    <div class="win-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">Hint · Solution</span></div>
+    <div class="win-body">
+      <div>Two moves South, then four moves East.</div>
+      <div class="code sol">fn main() {
+    move_dir(Direction::South);
+}</div>
+    </div>
+  </div>
+
+  <div class="win code-win">
+    <div class="win-head"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">main.rs · compiles ✓</span></div>
+    <div class="win-body">
+      <div class="code"><span class="kw">fn</span> <span class="fn">main</span>() {
+    <span class="fn">move_dir</span>(Direction::<span class="num">South</span>);
+    <span class="fn">wait</span>();
+}</div>
+    </div>
+  </div>
+
+  <div class="status">Run ▶ shows the drone's actions on the map</div>
+</body>
+</html>

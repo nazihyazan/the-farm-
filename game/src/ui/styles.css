@@ -367,3 +367,29 @@ button:active:not(:disabled) {
 .var-strip tr.var-flag td:last-child { color: #2f855a; }
 .var-strip tr.var-text td:last-child { color: #9c4221; }
 .var-strip-empty { font-size: 13px; opacity: .65; font-style: italic; margin-top: 6px; }
+
+/* ---- Floating layout: the 3D map fills the screen; windows float over it. ----
+   Buttons sit in the top corners and open their window on click; clicking again closes it. */
+.stage { display: block; height: 100%; padding: 0; gap: 0; box-sizing: border-box; }
+.board-stage { position: absolute; inset: 0; }
+.board-float { height: 100%; width: 100%; }
+.board { width: 100%; height: 100%; }
+.farm-3d { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.code-card {
+  position: absolute; left: 22px; bottom: 86px; z-index: 12;
+  width: min(460px, 42vw); max-height: 52vh; align-self: auto;
+  background: rgba(15, 21, 30, .94); backdrop-filter: blur(8px);
+}
+.dock {
+  top: 14px; right: 14px; bottom: auto; left: auto; transform: none;
+  padding: 5px; border-radius: 12px;
+}
+.dock-btn { min-width: 0; padding: 8px; }
+.dock-btn .label { display: none; }
+.dock-btn .icon { width: 20px; height: 20px; }
+.panel { top: 70px; right: 14px; bottom: auto; left: auto; width: min(420px, 40vw); max-height: calc(100vh - 100px); transform-origin: 100% 0; }
+.panel.spread, .panel.float { animation: drop-in .3s cubic-bezier(.2, .9, .3, 1.1); }
+@keyframes drop-in {
+  from { opacity: 0; transform: translateY(-12px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
