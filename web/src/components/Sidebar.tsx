@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  BookOpen,
   Braces,
   Check,
   ChevronDown,
-  Code2,
   FlaskConical,
-  Lightbulb,
   Lock,
+  MapPin,
   Search,
+  Sparkles,
   Star,
   X,
 } from 'lucide-react';
@@ -25,12 +24,11 @@ import {
   totalResearchLevels,
   visibleResources,
 } from '../game/format';
-import { GUIDE_CHAPTERS, guideProgress } from '../data/guide';
 import { API_GROUPS, API_TYPES, FIELD_RULES } from '../data/apiDocs';
 import { templateById } from '../data/templates';
 import { ItemGlyph, TechGlyph } from '../icons';
 
-export type SidebarTab = 'research' | 'guide' | 'api';
+export type SidebarTab = 'research' | 'api';
 
 interface Props {
   catalog: Catalog;
@@ -75,7 +73,6 @@ export function Sidebar({
 }: Props) {
   const researchCount = earnedResearchLevels(committedState, catalog.techs);
   const researchTotal = totalResearchLevels(catalog.techs);
-  const guide = guideProgress(committedState);
   const isTree = tab === 'research';
 
   return (
@@ -93,20 +90,6 @@ export function Sidebar({
           <span className="sr-only">Research</span>
           <span className="sr-only sidebar-tab-count">
             {researchCount}/{researchTotal}
-          </span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'guide'}
-          className={`sidebar-tab tree-tab ${tab === 'guide' ? 'is-active' : ''}`}
-          onClick={() => onTabChange('guide')}
-          title="Field Guide"
-        >
-          <BookOpen size={15} />
-          <span className="sr-only">Field Guide</span>
-          <span className="sr-only sidebar-tab-count">
-            {guide.done}/{guide.total}
           </span>
         </button>
         <button
@@ -144,10 +127,7 @@ export function Sidebar({
         />
       ) : (
         <div className="sidebar-scroll">
-          {tab === 'guide' && (
-            <GuidePanel shownState={shownState} committedState={committedState} onLoadTemplate={onLoadTemplate} />
-          )}
-          {tab === 'api' && <ApiPanel />}
+          <ApiPanel />
         </div>
       )}
     </aside>
@@ -161,6 +141,199 @@ export function Sidebar({
 const TREE_ROW = 104;
 const TREE_STEP = 142;
 const TREE_NODE = 62;
+
+interface ResearchLessonMeta {
+  steps: string[];
+  code: string;
+}
+
+/** Hand-written practice notes for each of the 16 research topics. */
+const RESEARCH_LESSONS: Record<string, ResearchLessonMeta> = {
+  plant: {
+    steps: [
+      'Harvest wild grass until the silo holds at least 8 Hay.',
+      'Complete this lesson to unlock plant(Entity) for your Rust programs.',
+      'Till a tile to Soil, then call plant(Entity::Grass) in a loop.',
+    ],
+    code: `if can_harvest() {
+    harvest();
+    till();
+    if plant(Entity::Grass) {
+        println!("seed sown");
+    }
+}`,
+  },
+  expand: {
+    steps: [
+      'Use get_world_size() so loops adapt when the field grows.',
+      'Complete the level to double the field; the expansion clears every tile.',
+      'Re-run your farm loop on the larger grid.',
+    ],
+    code: `let n = get_world_size();
+for _ in 0..n {
+    move_dir(Direction::East);
+}`,
+  },
+  speed: {
+    steps: [
+      'Faster actions fit more harvests inside the 60-second shift.',
+      'Bank the cost, then complete the level for a permanent speed boost.',
+      'Keep loops tight: avoid needless sensor calls between actions.',
+    ],
+    code: `for _ in 0..8 {
+    if can_harvest() {
+        harvest();
+    }
+    move_dir(Direction::East);
+}`,
+  },
+  grass: {
+    steps: [
+      'Till Soil and plant Grass, then harvest it every second.',
+      'Complete the level to add +1 Hay to every grass harvest.',
+      'Sweep the field with harvest → till → plant loops.',
+    ],
+    code: `if can_harvest() {
+    harvest();
+}
+till();
+plant(Entity::Grass);`,
+  },
+  trees: {
+    steps: [
+      'Sow Bush or Tree seeds on tilled Soil for a steady Wood supply.',
+      'Keep Trees on a checkerboard so neighbours do not slow their growth.',
+      'Complete the level to add +1 Wood to both harvests.',
+    ],
+    code: `till();
+plant(Entity::Tree);
+// Bush is faster (4s):
+// till(); plant(Entity::Bush);`,
+  },
+  carrots: {
+    steps: [
+      'Till Grassland into Soil before sowing Carrot seeds.',
+      'Harvest ripe Carrots for Carrot items.',
+      'Complete the level to add +1 Carrot per harvest.',
+    ],
+    code: `till();
+plant(Entity::Carrot);
+if can_harvest() {
+    harvest();
+}`,
+  },
+  watering: {
+    steps: [
+      'Keep Soil damp with use_item(Item::Water) to speed up growth.',
+      'Water evaporates over time, so water right before a growth window.',
+      'Complete the level for a bigger splash per use.',
+    ],
+    code: `if get_water() < 0.5 {
+    use_item(Item::Water);
+}`,
+  },
+  fertilizer: {
+    steps: [
+      'Complete the level to unlock use_item(Item::Fertilizer).',
+      'Fertilize a growing crop once for an instant growth boost.',
+      'Harvest the fertilized crop later for bonus Weird Substance.',
+    ],
+    code: `plant(Entity::Pumpkin);
+use_item(Item::Fertilizer);`,
+  },
+  pumpkins: {
+    steps: [
+      'Plant Pumpkins on tilled Soil and let them mature.',
+      'Fill a k×k square with ripe Pumpkins so they fuse into one block.',
+      'Harvest any tile in the square to cash out the whole fused payout.',
+    ],
+    code: `till();
+plant(Entity::Pumpkin);
+if can_harvest() {
+    harvest();
+}`,
+  },
+  sunflowers: {
+    steps: [
+      'Sow Sunflowers on tilled Soil to generate Power.',
+      'Grow 10+ Sunflowers and harvest a highest-petal bloom for a 5× payout.',
+      'Complete the level to raise base Power by +2.',
+    ],
+    code: `till();
+plant(Entity::Sunflower);
+if can_harvest() {
+    harvest();
+}`,
+  },
+  megafarm: {
+    steps: [
+      'Complete the level to unlock spawn_drone() and join().',
+      'Write a fn task() that harvests a patch, then spawn workers.',
+      'Call join() before main returns so every worker finishes.',
+    ],
+    code: `fn worker() {
+    harvest();
+}
+fn main() {
+    spawn_drone(worker);
+    join();
+}`,
+  },
+  cactus: {
+    steps: [
+      'Plant Cacti on tilled Soil and read their size with measure().',
+      'Sort neighbours with swap() so sizes never decrease North or East.',
+      'Harvest one Cactus to chain-harvest the whole sorted region.',
+    ],
+    code: `till();
+plant(Entity::Cactus);
+let size = measure();
+println!("cactus size = {}", size);`,
+  },
+  polyculture: {
+    steps: [
+      'Complete the level to unlock get_companion().',
+      'Read the companion entity and direction the crop is asking for.',
+      'Plant that companion on the neighbouring tile before harvesting.',
+    ],
+    code: `if let Some((entity, x, y)) = get_companion() {
+    println!("wants {:?} toward {},{}", entity, x, y);
+}`,
+  },
+  mazes: {
+    steps: [
+      'Grow a Bush, then feed it WeirdSubstance with use_item_n().',
+      'Call locate_treasure() to reveal the chest from anywhere.',
+      'Harvest the Treasure for Gold to clear the maze.',
+    ],
+    code: `plant(Entity::Bush);
+use_item_n(Item::WeirdSubstance, 1);
+if let Some((x, y)) = locate_treasure() {
+    println!("treasure at {},{}", x, y);
+}`,
+  },
+  rotation: {
+    steps: [
+      'Track which crop grew last on every tile.',
+      'Alternate two different crops on the same tile to claim the bonus.',
+      'Complete the level to raise the rotation bonus by +10%.',
+    ],
+    code: `till();
+plant(Entity::Grass);
+// On the next cycle, sow a different crop on this tile.`,
+  },
+  leaderboard: {
+    steps: [
+      'Automate the whole farm: crops, drones, mazes and rotation.',
+      'Bank 500 Gold, 900 Power, 1500 Pumpkin and 600 Cactus.',
+      'Buy the final badge to unlock Rewrite and a permanent Legacy star.',
+    ],
+    code: `println!(
+    "leaderboard level = {}",
+    num_unlocked(Unlock::Leaderboard)
+);`,
+  },
+};
 
 function layoutTechs(techs: TechDef[]) {
   const map = new Map(techs.map((t) => [t.id, t]));
@@ -186,13 +359,13 @@ function layoutTechs(techs: TechDef[]) {
   }
   const maxCount = Math.max(1, ...[...groups.values()].map((g) => g.length));
   const maxDepth = Math.max(0, ...[...groups.keys()]);
-  const width = Math.max(980, maxCount * TREE_STEP + 170);
-  const height = 50 + (maxDepth + 1) * TREE_ROW + 170;
+  const width = Math.max(1020, maxCount * TREE_STEP + 190);
+  const height = 110 + (maxDepth + 1) * TREE_ROW + 170;
   const pos = new Map<UnlockId, { x: number; y: number }>();
   [...groups.entries()].forEach(([d, list]) => {
     const start = (width - Math.max(0, list.length - 1) * TREE_STEP) / 2 - TREE_NODE / 2;
     list.forEach((tech, i) => {
-      pos.set(tech.id, { x: start + i * TREE_STEP, y: 34 + d * TREE_ROW });
+      pos.set(tech.id, { x: start + i * TREE_STEP, y: 74 + d * TREE_ROW });
     });
   });
   return { pos, width, height };
@@ -213,29 +386,64 @@ function ResearchTree({
   buying: UnlockId | null;
   onBuy: (tech: UnlockId) => void;
 }) {
-  const [selectedId, setSelectedId] = useState<UnlockId>(() =>
-    catalog.techs.some((t) => t.id === 'plant') ? 'plant' : catalog.techs[0]?.id ?? 'plant',
-  );
-  const viewportRef = useRef<HTMLDivElement | null>(null);
   const layout = useMemo(() => layoutTechs(catalog.techs), [catalog.techs]);
   const resources = visibleResources(committedState);
 
-  // Center the selected node (Planting by default) when the tree opens so
-  // the buy card is immediately reachable on narrow screens too.
+  // Next lesson on the trail: an unlocked, not-yet-maxed topic, preferring
+  // one the player can already afford.
+  const currentTech = useMemo(() => {
+    const open = catalog.techs.filter(
+      (t) => levelOf(committedState, t.id) < t.max_level && missingPrereqs(committedState, t).length === 0,
+    );
+    return (
+      open.find((t) => {
+        const lvl = Math.min(levelOf(committedState, t.id), t.max_level);
+        return canAfford(committedState, t.levels[lvl]?.cost ?? []);
+      }) ??
+      open[0] ??
+      null
+    );
+  }, [catalog.techs, committedState]);
+
+  const [selectedId, setSelectedId] = useState<UnlockId>(() =>
+    currentTech?.id ?? (catalog.techs.some((t) => t.id === 'plant') ? 'plant' : catalog.techs[0]?.id ?? 'plant'),
+  );
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const mastered = earnedResearchLevels(committedState, catalog.techs);
+  const totalLevels = totalResearchLevels(catalog.techs);
+  const topicsDone = catalog.techs.filter(
+    (t) => levelOf(committedState, t.id) >= t.max_level,
+  ).length;
+
+  // Center the selected lesson when the tree opens so its card is reachable.
   useEffect(() => {
     const viewport = viewportRef.current;
     const spot = layout.pos.get(selectedId);
     if (!viewport || !spot) return;
     const frame = window.requestAnimationFrame(() => {
-      const target = spot.x + TREE_NODE / 2 - viewport.clientWidth / 2;
+      const targetX = spot.x + TREE_NODE / 2 - viewport.clientWidth / 2;
+      const targetY = spot.y - viewport.clientHeight / 2 + 90;
       if (viewport.scrollWidth > viewport.clientWidth) {
-        viewport.scrollLeft = Math.max(0, Math.min(target, viewport.scrollWidth - viewport.clientWidth));
+        viewport.scrollLeft = Math.max(0, Math.min(targetX, viewport.scrollWidth - viewport.clientWidth));
+      }
+      if (viewport.scrollHeight > viewport.clientHeight) {
+        viewport.scrollTop = Math.max(0, Math.min(targetY, viewport.scrollHeight - viewport.clientHeight));
       }
     });
     return () => window.cancelAnimationFrame(frame);
     // Only recenter when the tree first mounts, not on every selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Translate a node's coordinates into the trail step number (1..66).
+  const lessonNumberFor = (tech: TechDef, level: number) => {
+    let n = 0;
+    for (const t of catalog.techs) {
+      if (t.id === tech.id) return n + Math.max(1, Math.min(level, t.max_level));
+      n += t.max_level;
+    }
+    return n + 1;
+  };
 
   return (
     <div className="research-tree">
@@ -248,12 +456,51 @@ function ResearchTree({
         ))}
       </div>
 
+      <div className="tree-trail-head" aria-label="Research trail progress">
+        <div className="tree-trail-row">
+          <strong>Research Trail</strong>
+          <span>
+            {mastered}/{totalLevels} lessons · {topicsDone}/{catalog.techs.length} topics
+          </span>
+        </div>
+        <div
+          className="tree-trail-bar"
+          role="progressbar"
+          aria-label="Research lessons mastered"
+          aria-valuemin={0}
+          aria-valuemax={totalLevels}
+          aria-valuenow={mastered}
+        >
+          <span style={{ width: `${Math.min(100, (mastered / Math.max(1, totalLevels)) * 100)}%` }} />
+        </div>
+        {currentTech ? (
+          <p className="tree-trail-next">
+            <MapPin size={12} />
+            <span>
+              You are here: <strong>{currentTech.name}</strong> —{' '}
+              {currentTech.levels[Math.min(levelOf(committedState, currentTech.id), currentTech.max_level - 1)]?.note}
+            </span>
+          </p>
+        ) : (
+          <p className="tree-trail-next is-done">
+            <Sparkles size={12} /> Every research lesson is mastered.
+          </p>
+        )}
+      </div>
+
       <div className="tree-viewport" ref={viewportRef}>
         <div className="tree-canvas" style={{ width: layout.width, height: layout.height }}>
           <svg className="tree-links" width={layout.width} height={layout.height} aria-hidden="true">
             {catalog.techs.flatMap((tech) => {
               const child = layout.pos.get(tech.id);
               if (!child) return [];
+              const childDone = levelOf(committedState, tech.id) >= tech.max_level;
+              const childOpen = missingPrereqs(committedState, tech).length === 0;
+              const stroke = childDone
+                ? '#f4d27a'
+                : childOpen
+                  ? 'rgba(255, 248, 222, 0.88)'
+                  : 'rgba(18, 30, 38, 0.34)';
               return tech.prerequisites.flatMap((pre) => {
                 const parent = layout.pos.get(pre.tech);
                 if (!parent) return [];
@@ -267,8 +514,11 @@ function ResearchTree({
                     key={`${pre.tech}-${tech.id}`}
                     d={`M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2}`}
                     fill="none"
-                    stroke="rgba(241, 224, 185, 0.55)"
-                    strokeWidth="2"
+                    stroke={stroke}
+                    strokeWidth={childDone ? 3.2 : childOpen ? 2.6 : 2}
+                    strokeDasharray={childOpen ? undefined : '5 5'}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                   />,
                 ];
               });
@@ -278,13 +528,21 @@ function ResearchTree({
           {catalog.techs.map((tech) => {
             const spot = layout.pos.get(tech.id);
             if (!spot) return null;
+            const align =
+              spot.x < 155 ? 'start' : spot.x > layout.width - 225 ? 'end' : 'center';
+            const topicIndex = catalog.techs.findIndex((t) => t.id === tech.id) + 1;
             return (
               <TreeTechCard
                 key={tech.id}
                 tech={tech}
                 x={spot.x}
                 y={spot.y}
+                align={align}
+                topicIndex={topicIndex}
+                topicsTotal={catalog.techs.length}
+                lessonNumberFor={lessonNumberFor}
                 selected={selectedId === tech.id}
+                current={currentTech?.id === tech.id}
                 onSelect={() => setSelectedId(tech.id)}
                 liveState={shownState}
                 buyState={committedState}
@@ -304,7 +562,12 @@ function TreeTechCard({
   tech,
   x,
   y,
+  align,
+  topicIndex,
+  topicsTotal,
+  lessonNumberFor,
   selected,
+  current,
   onSelect,
   liveState,
   buyState,
@@ -315,7 +578,12 @@ function TreeTechCard({
   tech: TechDef;
   x: number;
   y: number;
+  align: 'start' | 'center' | 'end';
+  topicIndex: number;
+  topicsTotal: number;
+  lessonNumberFor: (tech: TechDef, level: number) => number;
   selected: boolean;
+  current: boolean;
   onSelect: () => void;
   liveState: GameState;
   buyState: GameState;
@@ -334,11 +602,18 @@ function TreeTechCard({
   const canBuy = !!nextDef && missing.length === 0 && affordable && !active && buying === null;
   const stateClass = maxed ? 'is-maxed' : missing.length > 0 ? 'is-locked' : affordable ? 'is-affordable' : 'is-owned';
   const categoryClass = CATEGORY_CLASS[tech.category] ?? 'foundation';
-  const popUp = y > 330;
+  const popUp = y > 360;
+  const lessonNo = maxed ? lessonNumberFor(tech, tech.max_level) : lessonNumberFor(tech, buyLevel + 1);
+  const meta = RESEARCH_LESSONS[tech.id] ?? {
+    steps: [nextDef?.note ?? lastDef.note],
+    code: 'use farm::*;',
+  };
 
   return (
     <article
-      className={`tech-card tree-node ${stateClass} ${selected ? 'is-selected' : ''} cat-${categoryClass}`}
+      className={`tech-card tree-node ${stateClass} ${selected ? 'is-selected' : ''} ${
+        current ? 'is-current-here' : ''
+      } cat-${categoryClass}`}
       style={{ left: x, top: y }}
       title={`${tech.name} — ${tech.tagline}`}
       role="button"
@@ -358,24 +633,67 @@ function TreeTechCard({
         <span className="tree-node-level">
           {buyLevel}/{tech.max_level}
         </span>
+        {maxed && (
+          <span className="tree-node-check" aria-hidden="true">
+            <Check size={10} strokeWidth={3.4} />
+          </span>
+        )}
         {liveLevel !== buyLevel && <span className="tree-node-live" />}
       </div>
+      <span className="tree-node-name" aria-hidden="true">
+        {tech.name}
+      </span>
+      {current && (
+        <span className="tree-node-here" aria-hidden="true">
+          <MapPin size={9} /> NEXT
+        </span>
+      )}
 
       {selected && (
-        <div className={`tree-pop ${popUp ? 'is-up' : ''}`} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={`tree-pop align-${align} ${popUp ? 'is-up' : ''}`}
+          onClick={(e) => e.stopPropagation()}
+        >
           <div className="tree-pop-head">
-            <strong>{tech.name}</strong>
-            <span>{buyLevel}/{tech.max_level}</span>
+            <span className="tree-pop-kicker">
+              Lesson {lessonNo} · Topic {topicIndex}/{topicsTotal}
+            </span>
+            <span>
+              {buyLevel}/{tech.max_level}
+            </span>
           </div>
-          <p className="tree-pop-tag">{tech.tagline}</p>
-          <p className="tree-pop-note">
-            {nextDef ? nextDef.note : lastDef.note}
-            {maxed && <span className="tech-note-done"> — complete</span>}
+          <strong className="tree-pop-title">{tech.name}</strong>
+          <p className="tree-pop-tag">
+            {tech.tagline} · {tech.category}
           </p>
+
+          <div className="tree-pop-overview">{tech.description}</div>
+
+          <div className="tree-lesson-steps">
+            <span className="tree-lesson-label">Your lesson</span>
+            <ol>
+              {meta.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+
+          <pre className="tree-lesson-code">
+            <code>{meta.code}</code>
+          </pre>
+
+          <div className="tree-reward-row">
+            <Sparkles size={13} />
+            <div>
+              <span>Reward</span>
+              <p>{nextDef ? nextDef.note : lastDef.note}</p>
+            </div>
+          </div>
+
           {!maxed && missing.length > 0 && (
             <div className="tech-locked-row">
               <Lock size={12} />
-              <span>Requires {missing.join(' · ')}</span>
+              <span>Finish first: {missing.join(' · ')}</span>
             </div>
           )}
           {nextDef && missing.length === 0 && (
@@ -407,7 +725,7 @@ function TreeTechCard({
               >
                 {busyHere ? (
                   <>
-                    <span className="spinner dark" /> Buying…
+                    <span className="spinner dark" /> Completing…
                   </>
                 ) : active ? (
                   'Shift running'
@@ -415,7 +733,7 @@ function TreeTechCard({
                   'Locked'
                 ) : affordable ? (
                   <>
-                    Research <ArrowRight size={13} />
+                    Complete lesson <ArrowRight size={13} />
                   </>
                 ) : (
                   'Need more'
@@ -425,105 +743,13 @@ function TreeTechCard({
           )}
           {maxed && (
             <div className="tech-complete-row">
-              <Check size={14} /> Researched to maximum
+              <Check size={14} /> Lesson mastered — reward claimed
             </div>
           )}
         </div>
       )}
     </article>
   );
-}
-
-// ---------------------------------------------------------------------------
-// Field guide
-// ---------------------------------------------------------------------------
-
-function GuidePanel({
-  shownState,
-  committedState,
-  onLoadTemplate,
-}: {
-  shownState: GameState;
-  committedState: GameState;
-  onLoadTemplate: (templateId: string) => void;
-  onClose?: () => void;
-}) {
-  const done = guideProgress(shownState);
-  const currentIndex = GUIDE_CHAPTERS.findIndex((c) => !safeGoal(c, committedState));
-
-  return (
-    <div className="guide-view">
-      <div className="guide-intro">
-        <span className="eyebrow">From wild grass to Legacy</span>
-        <h2>Field Guide</h2>
-        <p>
-          Fourteen chapters trace the whole farm. Follow them in order, or skip ahead — the estate is yours to program. Load a
-          snippet whenever you want a working starting point.
-        </p>
-        <div className="guide-progress-row">
-          <div className="progress-track grow">
-            <span style={{ width: `${(done.done / done.total) * 100}%` }} />
-          </div>
-          <span className="guide-progress-label">
-            {done.done} / {done.total} chapters
-          </span>
-        </div>
-      </div>
-
-      <ol className="chapter-list">
-        {GUIDE_CHAPTERS.map((chapter, i) => {
-          const complete = safeGoal(chapter, shownState);
-          const isCurrent = !complete && i === currentIndex;
-          return (
-            <li
-              key={chapter.id}
-              className={`chapter-card ${complete ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
-            >
-              <div className="chapter-mark" aria-hidden="true">
-                {complete ? <Check size={14} /> : <span>{String(i + 1).padStart(2, '0')}</span>}
-              </div>
-              <div className="chapter-body">
-                <div className="chapter-head">
-                  <span className="chapter-eyebrow">{chapter.eyebrow}</span>
-                  {isCurrent && <span className="chapter-now">Up next</span>}
-                  {complete && <span className="chapter-done-tag">Done</span>}
-                </div>
-                <h3>{chapter.title}</h3>
-                <p>{chapter.description}</p>
-                {chapter.tip && (
-                  <div className="chapter-tip">
-                    <Lightbulb size={13} />
-                    <span>{chapter.tip}</span>
-                  </div>
-                )}
-                <div className="chapter-foot">
-                  <span className="chapter-progress">{chapter.progress ? chapter.progress(shownState) : ''}</span>
-                  {chapter.templateId && templateById(chapter.templateId) && (
-                    <button
-                      type="button"
-                      className="load-snippet-btn"
-                      onClick={() => chapter.templateId && onLoadTemplate(chapter.templateId)}
-                      title="Replace the editor contents with this starter program"
-                    >
-                      <Code2 size={13} /> Load code
-                    </button>
-                  )}
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
-
-function safeGoal(chapter: (typeof GUIDE_CHAPTERS)[number], state: GameState): boolean {
-  try {
-    return chapter.goal(state);
-  } catch {
-    return false;
-  }
 }
 
 // ---------------------------------------------------------------------------

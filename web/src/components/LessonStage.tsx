@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {
   MonitorPlay,
   Pause,
@@ -31,6 +31,8 @@ interface Props {
   idleHint?: string;
   /** Cosmetic season palette; defaults to summer. */
   season?: Season;
+  /** Reports replay lifecycle changes synchronously for editor highlight sync. */
+  onStatusChange?: (status: StageStatus) => void;
 }
 
 type StageStatus = 'idle' | 'compiling' | 'playing' | 'paused' | 'done' | 'error';
@@ -51,6 +53,7 @@ export function LessonStage({
   busy = false,
   idleHint = 'Run to compile Rust and watch the farm.',
   season = 'summer',
+  onStatusChange,
 }: Props) {
   const committedRef = useRef<GameState | null>(startState);
   const speedRef = useRef<number>(1);
@@ -112,6 +115,10 @@ export function LessonStage({
   else if (engine && !engine.done) status = 'playing';
   else if (runDone) status = 'done';
   else status = 'playing';
+
+  useLayoutEffect(() => {
+    onStatusChange?.(status);
+  }, [status, onStatusChange]);
 
   const duration = engine
     ? engine.shiftDuration

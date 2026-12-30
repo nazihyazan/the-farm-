@@ -2,6 +2,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
 } from 'react';
 import { Compartment, EditorState, StateEffect, StateField, type Range } from '@codemirror/state';
@@ -59,6 +60,8 @@ interface Props {
   locked?: boolean;
   /** Sampled execution state, polled every animation frame when provided. */
   getExec?: () => ExecSnapshot | null;
+  /** Stage lifecycle flag; lets the editor clear highlights in the same commit. */
+  execStatus?: string;
 }
 
 const farmHighlight = HighlightStyle.define([
@@ -279,7 +282,7 @@ function buildExecDecorations(
 }
 
 export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
-  { value, onChange, onRun, locked = false, getExec },
+  { value, onChange, onRun, locked = false, getExec, execStatus },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -417,6 +420,19 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [hasExec]);
+
+  // Keep decorations in lockstep with replay lifecycle updates so a finished
+  // stage never shows a stale execution highlight for an extra frame.
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (!view || !hasExec) return;
+    const snap = getExecRef.current?.() ?? null;
+    const { deco, key } = buildExecDecorations(view, snap);
+    if (key !== lastExecKeyRef.current) {
+      lastExecKeyRef.current = key;
+      view.dispatch({ effects: setExecDecorations.of(deco) });
+    }
+  }, [execStatus, hasExec]);
 
   useImperativeHandle(ref, () => ({
     focus: () => viewRef.current?.focus(),

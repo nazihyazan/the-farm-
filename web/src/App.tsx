@@ -17,6 +17,7 @@ import { Header } from './components/Header';
 import { EditorPanel } from './components/EditorPanel';
 import { FarmPanel } from './components/FarmPanel';
 import { Sidebar, type SidebarTab } from './components/Sidebar';
+import { GuideWindow } from './components/GuideWindow';
 import { Academy } from './components/Academy';
 import { Trials } from './components/Trials';
 import { SettingsModal } from './components/SettingsModal';
@@ -193,6 +194,7 @@ export default function App() {
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('research');
   const [editorOpen, setEditorOpen] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(() => {
     try {
       return localStorage.getItem(INTRO_KEY) === '1';
@@ -827,10 +829,10 @@ export default function App() {
         editorOpen={editorOpen}
         onToggleEditor={() => setEditorOpen((v) => !v)}
         researchOpen={sidebarOpen && sidebarTab === 'research'}
-        guideOpen={sidebarOpen && sidebarTab === 'guide'}
+        guideOpen={guideOpen}
         apiOpen={sidebarOpen && sidebarTab === 'api'}
         onOpenResearch={() => togglePanel('research')}
-        onOpenGuide={() => togglePanel('guide')}
+        onOpenGuide={() => setGuideOpen((v) => !v)}
         onOpenApi={() => togglePanel('api')}
         hintsOpen={tutorialShown}
         onToggleHints={() => setTutorialOpen((v) => !v)}
@@ -901,6 +903,15 @@ export default function App() {
           onLoadTemplate={handleLoadTemplate}
           onClose={() => setSidebarOpen(false)}
         />
+        )}
+
+        {guideOpen && (
+          <GuideWindow
+            shownState={shownState}
+            committedState={state}
+            onLoadTemplate={handleLoadTemplate}
+            onClose={() => setGuideOpen(false)}
+          />
         )}
       </main>
 

@@ -14,6 +14,7 @@ import {
   ListChecks,
   Lock,
   Map as MapIcon,
+  MapPin,
   Play,
   RotateCcw,
   Sparkles,
@@ -73,6 +74,8 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
   }
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  const mapScrollRef = useRef<HTMLDivElement | null>(null);
+  const lessonScrollRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<CodeEditorHandle | null>(null);
   const engineRef = useRef<ReplayEngine | null>(null);
   const codeRef = useRef('');
@@ -88,6 +91,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
   codeRef.current = code;
 
   const [running, setRunning] = useState(false);
+  const [stageStatus, setStageStatus] = useState<string>('idle');
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [justPassed, setJustPassed] = useState(false);
   const [hintsShown, setHintsShown] = useState(0);
@@ -96,6 +100,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
   const [resetArmed, setResetArmed] = useState(false);
 
   const progress = useMemo(() => academyProgress(completedIds), [completedIds]);
+  const currentLesson = progress.currentLessonId ? getLesson(progress.currentLessonId) : undefined;
   const chapter = getChapter(lesson.chapter) ?? ACADEMY_CHAPTERS[0];
   const upNext = nextLesson(lesson.id);
   const trainingStart = useMemo(() => lesson.buildState(catalog.initial_state), [lesson, catalog]);
@@ -135,6 +140,23 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
     [],
   );
 
+  // Keep the trail map centred on the selected waypoint so the player always
+  // sees where they stand on the path.
+  useEffect(() => {
+    const scroller = mapScrollRef.current;
+    if (!scroller) return;
+    const node = scroller.querySelector<HTMLElement>('.academy-node.is-selected');
+    if (!node) return;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const nodeRect = node.getBoundingClientRect();
+    const top =
+      scroller.scrollTop +
+      nodeRect.top -
+      scrollerRect.top -
+      (scroller.clientHeight - nodeRect.height) / 2;
+    scroller.scrollTop = Math.max(0, top);
+  }, [selectedId, mapOpen]);
+
   const selectLesson = useCallback((next: AcademyLesson) => {
     runTokenRef.current += 1;
     runningRef.current = false;
@@ -147,6 +169,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
     setHintsShown(0);
     setSolutionOpen(false);
     setMapOpen(false);
+    if (lessonScrollRef.current) lessonScrollRef.current.scrollTop = 0;
   }, []);
 
   // Alt+←/→ steps through unlocked lessons without leaving the editor
@@ -287,7 +310,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
   return (
     <div
       ref={overlayRef}
-      className="academy-overlay"
+      className="academy-overlay academy-trail"
       role="dialog"
       aria-modal="true"
       aria-labelledby="academy-title"
@@ -297,7 +320,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
         <div className="academy-brand">
           <BrandMark size={34} />
           <div className="academy-brand-text">
-            <span className="academy-eyebrow">Rust Trail Academy</span>
+            <span className="academy-eyebrow">Real Rust · 35 lessons</span>
             <h2 id="academy-title">
               Rust Trail <em>Academy</em>
             </h2>
@@ -376,7 +399,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
         >
           <div className="academy-map-head">
             <div className="academy-map-title-row">
-              <span className="eyebrow">Trail map</span>
+              <span className="eyebrow">Rust Trail · all stages</span>
               <span className="academy-map-count">
                 {progress.completedCount}/{progress.total} lessons
               </span>
@@ -396,17 +419,30 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
               <span> · {progress.xp.toLocaleString('en-US')} XP</span>
             </p>
             <p className="academy-map-blurb">{rank.rank.blurb}</p>
+            <p className="academy-map-now">
+              <MapPin size={11} aria-hidden="true" />
+              <span>
+                You are here:{' '}
+                <strong>{currentLesson ? currentLesson.title : 'All 35 lessons complete'}</strong>
+              </span>
+            </p>
           </div>
 
-          <div className="academy-map-scroll">
+          <div className="academy-map-scroll" ref={mapScrollRef}>
             {ACADEMY_CHAPTERS.map((chap) => {
               const lessons = chap.lessonIds
                 .map((id) => getLesson(id))
                 .filter((item): item is AcademyLesson => Boolean(item));
               const doneCount = lessons.filter((item) => progress.completedSet.has(item.id)).length;
               const chapterComplete = doneCount === lessons.length;
+              const chapterCurrent = lessons.some((item) => item.id === progress.currentLessonId);
               return (
-                <section key={chap.id} className="academy-chapter">
+                <section
+                  key={chap.id}
+                  className={`academy-chapter ${chapterComplete ? 'is-done' : ''} ${
+                    chapterCurrent ? 'is-current' : ''
+                  }`}
+                >
                   <header className="academy-chapter-head">
                     <span className={`academy-chapter-num ${chapterComplete ? 'is-done' : ''}`}>
                       0{chap.id}
@@ -426,7 +462,12 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
                       const current = progress.currentLessonId === item.id;
                       const selected = lesson.id === item.id;
                       return (
-                        <li key={item.id}>
+                        <li
+                          key={item.id}
+                          className={`academy-step ${done ? 'is-done' : ''} ${
+                            !unlocked ? 'is-locked' : ''
+                          } ${current ? 'is-current' : ''}`}
+                        >
                           <button
                             type="button"
                             className={[
@@ -463,6 +504,11 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
                             <span className="academy-node-xp">
                               {done ? `+${item.xp}` : `${item.xp} XP`}
                             </span>
+                            {current && !done && (
+                              <span className="academy-node-here" aria-hidden="true">
+                                NEXT
+                              </span>
+                            )}
                             <span className="sr-only">
                               {done ? 'completed' : unlocked ? 'unlocked' : 'locked'}
                               {current ? ', current lesson' : ''}
@@ -540,7 +586,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
             </div>
           </div>
 
-          <div className="academy-lesson-scroll">
+          <div className="academy-lesson-scroll" ref={lessonScrollRef}>
             <section className="academy-brief" aria-label="Objective">
               <div className="academy-brief-main">
                 <span className="academy-brief-icon" aria-hidden="true">
@@ -578,6 +624,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
                     onChange={handleCodeChange}
                     onRun={runLesson}
                     getExec={getExec}
+                    execStatus={stageStatus}
                   />
                 </div>
                 <footer className="academy-editor-foot">
@@ -612,6 +659,7 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
                   busy={running}
                   idleHint="Run lesson to compile Rust and watch the farm."
                   season={season}
+                  onStatusChange={setStageStatus}
                 />
 
                 <section className="academy-card academy-goals-card" aria-label="Lesson checklist">

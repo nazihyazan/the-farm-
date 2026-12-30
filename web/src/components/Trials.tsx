@@ -152,6 +152,7 @@ export function Trials({ catalog, medals, onMedal, onResetProgress, onClose, sea
   codeRef.current = code;
 
   const [running, setRunning] = useState(false);
+  const [stageStatus, setStageStatus] = useState<string>('idle');
   const [attempt, setAttempt] = useState<TrialAttempt | null>(null);
   const [justPassed, setJustPassed] = useState(false);
   const [hintsShown, setHintsShown] = useState(0);
@@ -688,6 +689,7 @@ export function Trials({ catalog, medals, onMedal, onResetProgress, onClose, sea
                     onChange={handleCodeChange}
                     onRun={runTrial}
                     getExec={getExec}
+                    execStatus={stageStatus}
                   />
                 </div>
                 <footer className="academy-editor-foot">
@@ -722,6 +724,7 @@ export function Trials({ catalog, medals, onMedal, onResetProgress, onClose, sea
                   busy={running}
                   idleHint="Run trial to compile Rust and watch the farm."
                   season={season}
+                  onStatusChange={setStageStatus}
                 />
 
                 <MedalLadder trial={trial} best={best} attempt={attempt} />

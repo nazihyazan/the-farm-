@@ -1,14 +1,18 @@
-import type { RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 import {
   Clock3,
   Flower2,
   Grid2x2,
   Leaf,
+  Move3d,
   Pause,
   Play,
+  RotateCw,
   SkipForward,
   Snowflake,
   Sun,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { GameState } from '../types';
 import type { ReplayEngine } from '../game/replay';
@@ -16,6 +20,7 @@ import { formatShiftClock } from '../game/format';
 import { SEASON_INFO, nextSeason, type Season } from '../game/seasons';
 import { TutorialCoach } from './TutorialCoach';
 import { FarmCanvas } from './FarmCanvas';
+import { DEFAULT_MAP_VIEW, type MapView } from '../game/draw';
 
 interface Props {
   fieldSize: number;
@@ -45,6 +50,48 @@ interface Props {
 }
 
 const SPEEDS = [1, 2, 4, 8];
+const ROTATION_KEY = 'rewritten-map-rotation-v1';
+const VIEW_KEY = 'rewritten-map-view-v1';
+
+function clampView(view: MapView): MapView {
+  return {
+    yaw: Number.isFinite(view.yaw) ? view.yaw : DEFAULT_MAP_VIEW.yaw,
+    tilt: Number.isFinite(view.tilt) ? Math.max(0.08, Math.min(1.14, view.tilt)) : DEFAULT_MAP_VIEW.tilt,
+    zoom: Number.isFinite(view.zoom) ? Math.max(0.72, Math.min(1.36, view.zoom)) : DEFAULT_MAP_VIEW.zoom,
+  };
+}
+
+function loadMapView(): MapView {
+  try {
+    const raw = localStorage.getItem(VIEW_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<MapView>;
+      if (parsed && typeof parsed === 'object') return clampView({ ...DEFAULT_MAP_VIEW, ...parsed });
+    }
+  } catch {
+    // Storage unavailable or malformed: start with the default 3D camera.
+  }
+  return { ...DEFAULT_MAP_VIEW };
+}
+
+function saveMapView(view: MapView): void {
+  try {
+    localStorage.setItem(VIEW_KEY, JSON.stringify(view));
+  } catch {
+    // Storage unavailable: the camera lasts for this session.
+  }
+}
+
+function loadRotation(): number {
+  try {
+    const raw = localStorage.getItem(ROTATION_KEY);
+    const n = raw == null ? 0 : Number(raw);
+    if (Number.isFinite(n)) return ((Math.round(n) % 4) + 4) % 4;
+  } catch {
+    // Storage unavailable: start with the default orientation.
+  }
+  return 0;
+}
 
 function SeasonGlyph({ season, size = 12 }: { season: Season; size?: number }) {
   if (season === 'spring') return <Flower2 size={size} />;
@@ -84,6 +131,34 @@ export function FarmPanel({
   const seasonInfo = SEASON_INFO[season];
   const next = nextSeason(season);
   const nextInfo = SEASON_INFO[next];
+  const [rotation, setRotation] = useState(loadRotation);
+  const [mapView, setMapView] = useState<MapView>(loadMapView);
+  const rotateMap = () => {
+    const nextTurn = (rotation + 1) % 4;
+    setRotation(nextTurn);
+    try {
+      localStorage.setItem(ROTATION_KEY, String(nextTurn));
+    } catch {
+      // Storage unavailable: rotation lasts for this session.
+    }
+  };
+  const commitMapView = (next: MapView) => {
+    const clean = clampView(next);
+    setMapView(clean);
+    saveMapView(clean);
+  };
+  const zoomMap = (delta: number) => {
+    commitMapView({ ...mapView, zoom: mapView.zoom + delta });
+  };
+  const resetMapView = () => {
+    commitMapView({ ...DEFAULT_MAP_VIEW });
+    setRotation(0);
+    try {
+      localStorage.setItem(ROTATION_KEY, '0');
+    } catch {
+      // Storage unavailable: reset still applies for this session.
+    }
+  };
 
   return (
     <section className="panel farm-panel" aria-label="Farm view" data-season={season}>
@@ -106,6 +181,46 @@ export function FarmPanel({
             <SeasonGlyph season={season} />
             <span>{seasonInfo.label}</span>
           </button>
+          <button
+            type="button"
+            className="rotate-map-btn"
+            onClick={rotateMap}
+            title={`Rotate map 90° clockwise (now ${rotation * 90}°)`}
+            aria-label={`Rotate map clockwise, currently ${rotation * 90} degrees`}
+            data-rotation={rotation * 90}
+          >
+            <RotateCw size={13} />
+            <span className="sr-only">Rotate map</span>
+          </button>
+          <span className="map-view-btns" role="group" aria-label="3D map camera">
+            <button
+              type="button"
+              className="map-view-btn"
+              onClick={() => zoomMap(-0.12)}
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <ZoomOut size={12} />
+            </button>
+            <button
+              type="button"
+              className="map-view-btn"
+              onClick={() => zoomMap(0.12)}
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <ZoomIn size={12} />
+            </button>
+            <button
+              type="button"
+              className="map-view-btn"
+              onClick={resetMapView}
+              title="Reset 3D camera (drag the map to orbit)"
+              aria-label="Reset 3D map camera"
+            >
+              <Move3d size={12} />
+            </button>
+          </span>
         </div>
         <div className="farm-clock" aria-label="Shift clock">
           <Clock3 size={15} />
@@ -154,7 +269,15 @@ export function FarmPanel({
         <div className="shift-progress-glow" style={{ left: `${progress * 100}%` }} />
       </div>
 
-      <FarmCanvas engineRef={engineRef} committedRef={committedRef} bubble={bubble} season={season} />
+      <FarmCanvas
+        engineRef={engineRef}
+        committedRef={committedRef}
+        bubble={bubble}
+        season={season}
+        rotation={rotation}
+        view={mapView}
+        onViewCommit={commitMapView}
+      />
 
       <span className="sr-only" aria-live="polite">{ticker}</span>
 
