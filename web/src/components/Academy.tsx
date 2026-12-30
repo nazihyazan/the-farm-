@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Award,
+  Bot,
+  Braces,
   Check,
   ChevronDown,
   CircleCheck,
@@ -10,14 +12,18 @@ import {
   Eye,
   EyeOff,
   FileCode2,
+  LibraryBig,
   Lightbulb,
   ListChecks,
   Lock,
   Map as MapIcon,
   MapPin,
   Play,
+  Repeat2,
   RotateCcw,
   Sparkles,
+  Split,
+  Sprout,
   Target,
   TriangleAlert,
   X,
@@ -62,6 +68,80 @@ interface Attempt {
 }
 
 // ---------------------------------------------------------------------------
+// Rust Trail tree layout: every lesson is a square node on a winding route
+// through its chapter. The canvas width is measured so the same 35-node tree
+// works in the wide desktop panel and the narrow mobile drawer.
+// ---------------------------------------------------------------------------
+
+const TREE_MARK = 50;
+const TREE_CARD_W = 90;
+const TREE_ROW_STEP = 112;
+const TREE_HEADER_H = 26;
+const TREE_TITLE_H = 43;
+const TREE_CHAPTER_GAP = 8;
+const TREE_PAD_X = 8;
+const TREE_TOP_PAD = 4;
+
+const CHAPTER_ICONS = [Sprout, Repeat2, Split, Braces, LibraryBig, Bot] as const;
+
+interface TreeChapterLayout {
+  top: number;
+  height: number;
+  nodes: Record<string, { left: number; top: number; cx: number }>;
+}
+
+interface TreeSpot {
+  cx: number;
+  cy: number;
+  chapter: number;
+  row: number;
+}
+
+interface TreeLayout {
+  width: number;
+  height: number;
+  chapters: TreeChapterLayout[];
+  spots: Record<string, TreeSpot>;
+}
+
+function buildAcademyTreeLayout(width: number): TreeLayout {
+  const safeW = Math.max(260, Math.round(width));
+  const innerW = safeW - TREE_PAD_X * 2;
+  const cols = Math.max(2, Math.min(7, Math.floor(innerW / 92)));
+  const stepX = cols > 1 ? Math.min(104, (innerW - TREE_CARD_W) / (cols - 1)) : 0;
+  const chapters: TreeChapterLayout[] = [];
+  const spots: Record<string, TreeSpot> = {};
+  let y = TREE_TOP_PAD;
+
+  ACADEMY_CHAPTERS.forEach((chap, chapterIndex) => {
+    const count = chap.lessonIds.length;
+    const rows = Math.max(1, Math.ceil(count / cols));
+    const top = y;
+    const nodes: TreeChapterLayout['nodes'] = {};
+
+    chap.lessonIds.forEach((id, i) => {
+      const row = Math.floor(i / cols);
+      const indexInRow = i % cols;
+      const rowCount = Math.min(cols, count - row * cols);
+      // Snake each row so the trail winds back and forth between chapters.
+      const col = row % 2 === 0 ? indexInRow : rowCount - 1 - indexInRow;
+      const rowSpan = (rowCount - 1) * stepX;
+      const startCenter = TREE_PAD_X + (innerW - rowSpan) / 2;
+      const cx = startCenter + col * stepX;
+      const localTop = TREE_HEADER_H + row * TREE_ROW_STEP;
+      nodes[id] = { left: cx - TREE_CARD_W / 2, top: localTop, cx };
+      spots[id] = { cx, cy: top + localTop + TREE_MARK / 2, chapter: chapterIndex, row };
+    });
+
+    const height = TREE_HEADER_H + (rows - 1) * TREE_ROW_STEP + TREE_MARK + TREE_TITLE_H + TREE_CHAPTER_GAP;
+    chapters.push({ top, height, nodes });
+    y += height;
+  });
+
+  return { width: safeW, height: y + 2, chapters, spots };
+}
+
+// ---------------------------------------------------------------------------
 // Academy shell
 // ---------------------------------------------------------------------------
 
@@ -98,8 +178,31 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
   const [solutionOpen, setSolutionOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [resetArmed, setResetArmed] = useState(false);
+  const [mapWidth, setMapWidth] = useState(0);
 
   const progress = useMemo(() => academyProgress(completedIds), [completedIds]);
+  const treeLayout = useMemo(() => buildAcademyTreeLayout(mapWidth || 680), [mapWidth]);
+  const treeLinks = useMemo(() => {
+    const orderedIds = ACADEMY_LESSONS.map((item) => item.id);
+    return orderedIds.slice(0, -1).map((id, i) => {
+      const nextId = orderedIds[i + 1];
+      const from = treeLayout.spots[id];
+      const to = treeLayout.spots[nextId];
+      if (!from || !to) return null;
+      const state = progress.completedSet.has(nextId)
+        ? 'done'
+        : isLessonUnlocked(nextId, progress.completedSet)
+          ? 'open'
+          : 'locked';
+      const d =
+        Math.abs(from.cy - to.cy) < 1
+          ? `M ${from.cx} ${from.cy} L ${to.cx} ${to.cy}`
+          : `M ${from.cx} ${from.cy} C ${from.cx} ${from.cy + (to.cy - from.cy) * 0.5}, ${to.cx} ${
+              from.cy + (to.cy - from.cy) * 0.5
+            }, ${to.cx} ${to.cy}`;
+      return { key: `${id}-${nextId}`, d, state };
+    });
+  }, [treeLayout, progress.completedSet]);
   const currentLesson = progress.currentLessonId ? getLesson(progress.currentLessonId) : undefined;
   const chapter = getChapter(lesson.chapter) ?? ACADEMY_CHAPTERS[0];
   const upNext = nextLesson(lesson.id);
@@ -140,22 +243,46 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
     [],
   );
 
+  // Measure the tree panel so the 35-node layout fits desktop and the mobile
+  // drawer without horizontal overflow.
+  useEffect(() => {
+    const scroller = mapScrollRef.current;
+    if (!scroller) return;
+    const measure = () => {
+      const next = scroller.clientWidth;
+      if (next > 0) setMapWidth((prev) => (Math.abs(prev - next) > 1 ? next : prev));
+    };
+    measure();
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      observer.observe(scroller);
+    }
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+
   // Keep the trail map centred on the selected waypoint so the player always
-  // sees where they stand on the path.
+  // sees where they stand on the tree.
   useEffect(() => {
     const scroller = mapScrollRef.current;
     if (!scroller) return;
     const node = scroller.querySelector<HTMLElement>('.academy-node.is-selected');
     if (!node) return;
+    const mark = node.querySelector<HTMLElement>('.academy-node-mark') ?? node;
     const scrollerRect = scroller.getBoundingClientRect();
-    const nodeRect = node.getBoundingClientRect();
+    const markRect = mark.getBoundingClientRect();
     const top =
       scroller.scrollTop +
-      nodeRect.top -
+      markRect.top -
       scrollerRect.top -
-      (scroller.clientHeight - nodeRect.height) / 2;
-    scroller.scrollTop = Math.max(0, top);
-  }, [selectedId, mapOpen]);
+      (scroller.clientHeight - markRect.height) / 2;
+    const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    scroller.scrollTop = Math.max(0, Math.min(top, maxTop));
+  }, [selectedId, mapOpen, treeLayout]);
 
   const selectLesson = useCallback((next: AcademyLesson) => {
     runTokenRef.current += 1;
@@ -429,98 +556,129 @@ export function Academy({ catalog, completedIds, onComplete, onResetProgress, on
           </div>
 
           <div className="academy-map-scroll" ref={mapScrollRef}>
-            {ACADEMY_CHAPTERS.map((chap) => {
-              const lessons = chap.lessonIds
-                .map((id) => getLesson(id))
-                .filter((item): item is AcademyLesson => Boolean(item));
-              const doneCount = lessons.filter((item) => progress.completedSet.has(item.id)).length;
-              const chapterComplete = doneCount === lessons.length;
-              const chapterCurrent = lessons.some((item) => item.id === progress.currentLessonId);
-              return (
-                <section
-                  key={chap.id}
-                  className={`academy-chapter ${chapterComplete ? 'is-done' : ''} ${
-                    chapterCurrent ? 'is-current' : ''
-                  }`}
-                >
-                  <header className="academy-chapter-head">
-                    <span className={`academy-chapter-num ${chapterComplete ? 'is-done' : ''}`}>
-                      0{chap.id}
-                    </span>
-                    <div className="academy-chapter-text">
-                      <h4>{chap.title}</h4>
-                      <p>{chap.tagline}</p>
-                    </div>
-                    <span className="academy-chapter-count">
-                      {doneCount}/{lessons.length}
-                    </span>
-                  </header>
-                  <ol className="academy-nodes">
-                    {lessons.map((item) => {
-                      const done = progress.completedSet.has(item.id);
-                      const unlocked = isLessonUnlocked(item.id, progress.completedSet);
-                      const current = progress.currentLessonId === item.id;
-                      const selected = lesson.id === item.id;
-                      return (
-                        <li
-                          key={item.id}
-                          className={`academy-step ${done ? 'is-done' : ''} ${
-                            !unlocked ? 'is-locked' : ''
-                          } ${current ? 'is-current' : ''}`}
-                        >
-                          <button
-                            type="button"
-                            className={[
-                              'academy-node',
-                              done ? 'is-done' : '',
-                              !unlocked ? 'is-locked' : '',
-                              current ? 'is-current' : '',
-                              selected ? 'is-selected' : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' ')}
-                            disabled={!unlocked}
-                            aria-current={selected ? 'step' : undefined}
-                            title={
-                              unlocked
-                                ? `${item.title} · +${item.xp} XP`
-                                : 'Locked — finish the previous lesson to unlock'
-                            }
-                            onClick={() => selectLesson(item)}
+            <div
+              className="academy-tree-canvas"
+              style={{ width: treeLayout.width, height: treeLayout.height }}
+            >
+              <svg
+                className="academy-tree-links"
+                width={treeLayout.width}
+                height={treeLayout.height}
+                viewBox={`0 0 ${treeLayout.width} ${treeLayout.height}`}
+                aria-hidden="true"
+              >
+                {treeLinks.map(
+                  (link) =>
+                    link && (
+                      <path
+                        key={link.key}
+                        d={link.d}
+                        className={`academy-link is-${link.state}`}
+                        fill="none"
+                      />
+                    ),
+                )}
+              </svg>
+
+              {ACADEMY_CHAPTERS.map((chap, chapterIndex) => {
+                const lessons = chap.lessonIds
+                  .map((id) => getLesson(id))
+                  .filter((item): item is AcademyLesson => Boolean(item));
+                const doneCount = lessons.filter((item) => progress.completedSet.has(item.id)).length;
+                const chapterComplete = doneCount === lessons.length;
+                const chapterCurrent = lessons.some((item) => item.id === progress.currentLessonId);
+                const chapterLayout = treeLayout.chapters[chapterIndex];
+                const ChapterIcon = CHAPTER_ICONS[chap.id - 1] ?? Sparkles;
+                return (
+                  <section
+                    key={chap.id}
+                    className={`academy-chapter ${chapterComplete ? 'is-done' : ''} ${
+                      chapterCurrent ? 'is-current' : ''
+                    }`}
+                    style={{ top: chapterLayout.top, height: chapterLayout.height }}
+                  >
+                    <header className="academy-chapter-head">
+                      <span className={`academy-chapter-num ${chapterComplete ? 'is-done' : ''}`}>
+                        0{chap.id}
+                      </span>
+                      <div className="academy-chapter-text">
+                        <h4>{chap.title}</h4>
+                        <p>{chap.tagline}</p>
+                      </div>
+                      <span className="academy-chapter-count">
+                        {doneCount}/{lessons.length}
+                      </span>
+                    </header>
+                    <ol className="academy-nodes">
+                      {lessons.map((item) => {
+                        const done = progress.completedSet.has(item.id);
+                        const unlocked = isLessonUnlocked(item.id, progress.completedSet);
+                        const current = progress.currentLessonId === item.id;
+                        const selected = lesson.id === item.id;
+                        const spot = chapterLayout.nodes[item.id];
+                        return (
+                          <li
+                            key={item.id}
+                            className={`academy-step ${done ? 'is-done' : ''} ${
+                              !unlocked ? 'is-locked' : ''
+                            } ${current ? 'is-current' : ''}`}
+                            style={{ left: spot.left, top: spot.top }}
                           >
-                            <span className="academy-node-mark" aria-hidden="true">
-                              {done ? (
-                                <Check size={13} strokeWidth={3} />
-                              ) : unlocked ? (
-                                item.index
-                              ) : (
-                                <Lock size={12} />
-                              )}
-                            </span>
-                            <span className="academy-node-text">
-                              <span className="academy-node-title">{item.title}</span>
-                              <span className="academy-node-sub">{item.concept}</span>
-                            </span>
-                            <span className="academy-node-xp">
-                              {done ? `+${item.xp}` : `${item.xp} XP`}
-                            </span>
-                            {current && !done && (
-                              <span className="academy-node-here" aria-hidden="true">
-                                NEXT
+                            <button
+                              type="button"
+                              className={[
+                                'academy-node',
+                                done ? 'is-done' : '',
+                                !unlocked ? 'is-locked' : '',
+                                current ? 'is-current' : '',
+                                selected ? 'is-selected' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                              disabled={!unlocked}
+                              aria-current={selected ? 'step' : undefined}
+                              title={
+                                unlocked
+                                  ? `${item.title} · +${item.xp} XP`
+                                  : 'Locked — finish the previous lesson to unlock'
+                              }
+                              onClick={() => selectLesson(item)}
+                            >
+                              <span className="academy-node-mark" aria-hidden="true">
+                                {done ? (
+                                  <Check size={19} strokeWidth={3} />
+                                ) : unlocked ? (
+                                  <ChapterIcon size={21} strokeWidth={1.9} />
+                                ) : (
+                                  <Lock size={15} />
+                                )}
+                                <span className="academy-node-index">{item.index}</span>
                               </span>
-                            )}
-                            <span className="sr-only">
-                              {done ? 'completed' : unlocked ? 'unlocked' : 'locked'}
-                              {current ? ', current lesson' : ''}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </section>
-              );
-            })}
+                              <span className="academy-node-text">
+                                <span className="academy-node-title">{item.title}</span>
+                                <span className="academy-node-sub">{item.concept}</span>
+                              </span>
+                              <span className="academy-node-xp">
+                                {done ? `+${item.xp}` : `${item.xp} XP`}
+                              </span>
+                              {current && !done && (
+                                <span className="academy-node-here" aria-hidden="true">
+                                  NEXT
+                                </span>
+                              )}
+                              <span className="sr-only">
+                                {done ? 'completed' : unlocked ? 'unlocked' : 'locked'}
+                                {current ? ', current lesson' : ''}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </section>
+                );
+              })}
+            </div>
           </div>
 
           <div className="academy-map-foot">
